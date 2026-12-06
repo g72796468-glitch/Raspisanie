@@ -11,7 +11,29 @@ import java.util.Calendar
 
 class ScheduleWidgetProvider : AppWidgetProvider() {
 
-    private data class Lesson(val number: Int, val title: String, val startMinutes: Int, val endMinutes: Int)
+    companion object {
+        private const val ACTION_CYCLE_DAY = "com.example.schedule5v.ACTION_CYCLE_DAY"
+        private const val ACTION_REFRESH_TODAY = "com.example.schedule5v.ACTION_REFRESH_TODAY"
+        private const val PREFS_NAME = "schedule_5v_prefs"
+        private const val KEY_DAY_OFFSET = "day_offset_"
+    }
+
+    private data class Lesson(
+        val number: Int,
+        val title: String,
+        val startMinutes: Int,
+        val endMinutes: Int
+    )
+
+    private val dayOrder = listOf(
+        Calendar.MONDAY,
+        Calendar.TUESDAY,
+        Calendar.WEDNESDAY,
+        Calendar.THURSDAY,
+        Calendar.FRIDAY,
+        Calendar.SATURDAY,
+        Calendar.SUNDAY
+    )
 
     private val weeklySchedule: Map<Int, List<Lesson>> = mapOf(
         Calendar.MONDAY to listOf(
@@ -56,6 +78,29 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         )
     )
 
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        val widgetId = intent.getIntExtra(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID
+        )
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        when (intent.action) {
+            ACTION_CYCLE_DAY -> {
+                val currentOffset = prefs.getInt(KEY_DAY_OFFSET + widgetId, 0)
+                val nextOffset = (currentOffset + 1) % dayOrder.size
+                prefs.edit().putInt(KEY_DAY_OFFSET + widgetId, nextOffset).apply()
+                updateAppWidget(context, AppWidgetManager.getInstance(context), widgetId)
+            }
+            ACTION_REFRESH_TODAY -> {
+                prefs.edit().putInt(KEY_DAY_OFFSET + widgetId, 0).apply()
+                updateAppWidget(context, AppWidgetManager.getInstance(context), widgetId)
+            }
+        }
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (appWidgetId in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId)
@@ -65,72 +110,131 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
     private fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
         val views = RemoteViews(context.packageName, R.layout.widget_schedule_5v)
         val now = Calendar.getInstance()
-        val dayOfWeek = now.get(Calendar.DAY_OF_WEEK)
+        val todayDayOfWeek = now.get(Calendar.DAY_OF_WEEK)
         val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
 
-        val dayLabel = when (dayOfWeek) {
-            Calendar.MONDAY -> "5В • ПН"
-            Calendar.TUESDAY -> "5В • ВТ"
-            Calendar.WEDNESDAY -> "5В • СР"
-            Calendar.THURSDAY -> "5В • ЧТ"
-            Calendar.FRIDAY -> "5В • ПТ"
-            Calendar.SATURDAY -> "5В • СБ"
-            else -> "5В • ВС"
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val dayOffset = prefs.getInt(KEY_DAY_OFFSET + widgetId, 0)
+        val todayIndex = dayOrder.indexOf(todayDayOfWeek).coerceAtLeast(0)
+        val targetDayOfWeek = dayOrder[(todayIndex + dayOffset) % dayOrder.size]
+        val isToday = targetDayOfWeek == todayDayOfWeek
+
+        val shortDayName = when (targetDayOfWeek) {
+            Calendar.MONDAY -> "ПН"
+            Calendar.TUESDAY -> "ВТ"
+            Calendar.WEDNESDAY -> "СР"
+            Calendar.THURSDAY -> "ЧТ"
+            Calendar.FRIDAY -> "ПТ"
+            Calendar.SATURDAY -> "СБ"
+            else -> "ВС"
+        }
+        val dayLabel = if (isToday) "5В • $shortDayName" else "5В • $shortDayName (просмотр)"
+
+        val lessons = weeklySchedule[targetDayOfWeek].orEmpty()
+        val activeLesson = if (isToday) {
+            lessons.firstOrNull { nowMinutes in it.startMinutes until it.endMinutes }
+        } else {
+            null
+        }
+        val nextLesson = if (isToday) {
+            lessons.firstOrNull { nowMinutes < it.startMinutes }
+        } else {
+            null
         }
 
-        val lessons = weeklySchedule[dayOfWeek].orEmpty()
-        val activeLesson = lessons.firstOrNull { nowMinutes in it.startMinutes until it.endMinutes }
-        val nextLesson = lessons.firstOrNull { nowMinutes < it.startMinutes }
+        val previousLesson = if (isToday && activeLesson == null && nextLesson != null) {
+            lessons.lastOrNull { it.endMinutes <= nowMinutes }
+        } else {
+            null
+        }
 
         when {
             activeLesson != null -> {
                 val leftMin = activeLesson.endMinutes - nowMinutes
+                val totalDuration = (activeLesson.endMinutes - activeLesson.startMinutes).coerceAtLeast(1)
+                val elapsed = (nowMinutes - activeLesson.startMinutes).coerceIn(0, totalDuration)
+                val progress = (elapsed * 100) / totalDuration
+
                 views.setTextViewText(R.id.tvStatusBadge, "ИДЁТ • ${leftMin}М")
                 views.setTextColor(R.id.tvStatusBadge, Color.parseColor("#4ADE80"))
                 views.setTextViewText(
                     R.id.tvCurrentLesson,
                     "${activeLesson.number}. ${activeLesson.title} (${formatTime(activeLesson.startMinutes)}–${formatTime(activeLesson.endMinutes)})"
                 )
+                views.setProgressBar(R.id.pbLessonProgress, 100, progress, false)
             }
             nextLesson != null -> {
                 val untilMin = nextLesson.startMinutes - nowMinutes
+                val breakStart = previousLesson?.endMinutes ?: nextLesson.startMinutes
+                val breakDuration = (nextLesson.startMinutes - breakStart).coerceAtLeast(1)
+                val breakElapsed = (nowMinutes - breakStart).coerceIn(0, breakDuration)
+                val progress = if (previousLesson != null) (breakElapsed * 100) / breakDuration else 0
+
                 views.setTextViewText(R.id.tvStatusBadge, "ЧЕРЕЗ ${untilMin}М")
                 views.setTextColor(R.id.tvStatusBadge, Color.parseColor("#38BDF8"))
                 views.setTextViewText(
                     R.id.tvCurrentLesson,
                     "Следующий: ${nextLesson.title} (${formatTime(nextLesson.startMinutes)})"
                 )
+                views.setProgressBar(R.id.pbLessonProgress, 100, progress, false)
             }
             else -> {
-                views.setTextViewText(R.id.tvStatusBadge, "СВОБОДНО")
+                views.setTextViewText(R.id.tvStatusBadge, if (isToday) "СВОБОДНО" else "ДЕНЬ")
                 views.setTextColor(R.id.tvStatusBadge, Color.parseColor("#94A3B8"))
                 views.setTextViewText(
                     R.id.tvCurrentLesson,
-                    if (lessons.isEmpty()) "Выходной • Уроков нет" else "Уроки на сегодня завершены"
+                    if (lessons.isEmpty()) "Выходной • Уроков нет" else "Уроков: ${lessons.size} (${formatTime(lessons.first().startMinutes)}–${formatTime(lessons.last().endMinutes)})"
                 )
+                views.setProgressBar(R.id.pbLessonProgress, 100, 0, false)
             }
         }
 
-        val scheduleText = if (lessons.isEmpty()) {
-            "Расписание на выходной не задано"
-        } else {
-            lessons.joinToString(" • ") { "${it.number}. ${it.title}" }
+        val upcomingList = when {
+            !isToday -> lessons
+            activeLesson != null -> lessons.filter { it.number > activeLesson.number }
+            nextLesson != null -> lessons.filter { it.number >= nextLesson.number }
+            else -> emptyList()
+        }.take(3)
+
+        val scheduleText = when {
+            lessons.isEmpty() -> "Расписание на этот день не задано"
+            upcomingList.isEmpty() -> "Больше уроков в этот день нет"
+            else -> "Далее: " + upcomingList.joinToString(" • ") {
+                "${it.number}. ${it.title} (${formatTime(it.startMinutes)})"
+            }
         }
 
+        val updatedTime = formatTime(nowMinutes)
         views.setTextViewText(R.id.tvHeaderDay, dayLabel)
         views.setTextViewText(R.id.tvDaySchedule, scheduleText)
+        views.setTextViewText(
+            R.id.tvUpdatedAt,
+            if (isToday) "обн. $updatedTime • день: сменить" else "обн. $updatedTime • статус: сегодня"
+        )
+
+        val cycleDayIntent = Intent(context, ScheduleWidgetProvider::class.java).apply {
+            action = ACTION_CYCLE_DAY
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        }
+        val cyclePendingIntent = PendingIntent.getBroadcast(
+            context,
+            appWidgetId * 10 + 1,
+            cycleDayIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        views.setOnClickPendingIntent(R.id.tvHeaderDay, cyclePendingIntent)
 
         val refreshIntent = Intent(context, ScheduleWidgetProvider::class.java).apply {
-            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(appWidgetId))
+            action = ACTION_REFRESH_TODAY
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
         }
-        val pendingIntent = PendingIntent.getBroadcast(
+        val refreshPendingIntent = PendingIntent.getBroadcast(
             context,
-            appWidgetId,
+            appWidgetId * 10 + 2,
             refreshIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        views.setOnClickPendingIntent(R.id.tvStatusBadge, pendingIntent)
+        views.setOnClickPendingIntent(R.id.tvStatusBadge, refreshPendingIntent)
 
         appWidgetManager.updateAppWidget(appWidgetId, views)
     }

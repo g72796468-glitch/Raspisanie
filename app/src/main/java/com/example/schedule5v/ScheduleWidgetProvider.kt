@@ -18,6 +18,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
         private const val PREFS_NAME = "schedule_5v_prefs"
         private const val KEY_DAY_OFFSET = "day_offset_"
+        private const val DEPARTURE_MINUTES = 7 * 60 + 40 // 07:40
 
         private val dayOrder = listOf(
             Calendar.MONDAY,
@@ -119,6 +120,19 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             }
 
             val accentColor = getSubjectAccentColor(activeLesson?.title ?: nextLesson?.title ?: "")
+            val departureTimeStr = formatTime(DEPARTURE_MINUTES)
+
+            val departureText = when {
+                lessons.isEmpty() -> "🚶 Выход: $departureTimeStr • уроков нет"
+                !isToday -> "🚶 Выход из дома: $departureTimeStr"
+                nowMinutes < DEPARTURE_MINUTES -> {
+                    val leftToGo = DEPARTURE_MINUTES - nowMinutes
+                    "🚶 Выход в $departureTimeStr (через ${leftToGo} мин)"
+                }
+                nowMinutes < lessons.last().endMinutes -> "🚶 Выход в $departureTimeStr • уже в пути/на учёбе"
+                else -> "🚶 Выход был в $departureTimeStr • день закрыт"
+            }
+            views.setTextViewText(R.id.tvDepartureLine, departureText)
 
             when {
                 activeLesson != null -> {
@@ -131,7 +145,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     views.setTextColor(R.id.tvStatusBadge, accentColor)
                     views.setTextViewText(
                         R.id.tvCurrentLesson,
-                        "${activeLesson.number}. ${activeLesson.title} (${formatTime(activeLesson.startMinutes)}–${formatTime(activeLesson.endMinutes)})"
+                        "${activeLesson.number}. ${activeLesson.title} • ${formatTime(activeLesson.startMinutes)}–${formatTime(activeLesson.endMinutes)}"
                     )
                     views.setProgressBar(R.id.pbLessonProgress, 100, progress, false)
                     views.setTextViewText(R.id.tvMoodLine, getActiveMood(activeLesson.number, leftMin))
@@ -147,7 +161,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     views.setTextColor(R.id.tvStatusBadge, accentColor)
                     views.setTextViewText(
                         R.id.tvCurrentLesson,
-                        "Следующий: ${nextLesson.title} (${formatTime(nextLesson.startMinutes)})"
+                        "Следующий: ${nextLesson.title} • ${formatTime(nextLesson.startMinutes)}–${formatTime(nextLesson.endMinutes)}"
                     )
                     views.setProgressBar(R.id.pbLessonProgress, 100, progress, false)
                     views.setTextViewText(R.id.tvMoodLine, getBreakMood(previousLesson == null, untilMin, nowMinutes))
@@ -198,7 +212,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 lessons.isEmpty() -> "Расписание на этот день не задано"
                 upcomingList.isEmpty() -> {
                     val endStr = formatTime(lessons.last().endMinutes)
-                    "Уроки закрыты ($endStr) • Всего было: ${lessons.size}"
+                    "Уроки завершены в $endStr • Всего было: ${lessons.size}"
                 }
                 else -> {
                     val lines = upcomingList.map { lesson ->
@@ -207,7 +221,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                             isToday && nextLesson?.number == lesson.number -> "• "
                             else -> ""
                         }
-                        "$marker${lesson.number}. ${lesson.title} (${formatTime(lesson.startMinutes)})"
+                        val timeRange = "${formatTime(lesson.startMinutes)}–${formatTime(lesson.endMinutes)}"
+                        "$marker${lesson.number}. ${lesson.title}  [$timeRange]"
                     }
                     val footerInfo = buildList {
                         if (remainingLessons.isNotEmpty()) add("осталось: ${remainingLessons.size} ур.")
@@ -304,6 +319,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
         private fun getBreakMood(isBeforeFirstLesson: Boolean, untilMin: Int, nowMinutes: Int): String {
             return when {
+                isBeforeFirstLesson && nowMinutes < DEPARTURE_MINUTES -> {
+                    val leftToGo = DEPARTURE_MINUTES - nowMinutes
+                    "🚶 Собираемся — выход в 07:40 (через ${leftToGo} мин)"
+                }
                 isBeforeFirstLesson && untilMin <= 15 -> "🎒 Закидываем рюкзак — скоро старт!"
                 isBeforeFirstLesson && nowMinutes < 9 * 60 -> "😴 Просыпаемся — утро только стартует"
                 isBeforeFirstLesson -> "⚡ Скоро звонок — собираем мысли в кучу"
@@ -324,8 +343,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             if (nowMinutes >= 21 * 60) {
                 return "🌌 Поздний вечер — пора в оффлайн и спать"
             }
-            if (nowMinutes < 7 * 60 + 30) {
-                return "🌅 Раннее утро — ещё можно потянуться"
+            if (nowMinutes < DEPARTURE_MINUTES) {
+                return "🚶 Выход из дома в 07:40 — не проспи"
             }
             if (targetDay == Calendar.SATURDAY || targetDay == Calendar.SUNDAY) {
                 return if (nowMinutes >= 18 * 60) {

@@ -62,7 +62,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 WidgetLesson(2, "Окружающий мир", 9 * 60 + 5, 9 * 60 + 45),
                 WidgetLesson(3, "Русский язык", 10 * 60, 10 * 60 + 40),
                 WidgetLesson(4, "ИЗО", 10 * 60 + 55, 11 * 60 + 35),
-                WidgetLesson(5, "Технология", 11 * 60 + 50, 12 * 60 + 30)
+                WidgetLesson(5, "Технология", 11 * 60 + 50, 12 * 60 + 30),
+                WidgetLesson(6, "Физкультура", 12 * 60 + 40, 13 * 60 + 20)
             ),
             3 to listOf(
                 WidgetLesson(1, "Русский язык", 8 * 60 + 15, 8 * 60 + 55),
@@ -84,7 +85,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 WidgetLesson(2, "Математика", 9 * 60 + 5, 9 * 60 + 45),
                 WidgetLesson(3, "Английский язык", 10 * 60, 10 * 60 + 40),
                 WidgetLesson(4, "Физкультура", 10 * 60 + 55, 11 * 60 + 35),
-                WidgetLesson(5, "Классный час 5В", 11 * 60 + 50, 12 * 60 + 30)
+                WidgetLesson(5, "Классный час 5В", 11 * 60 + 50, 12 * 60 + 30),
+                WidgetLesson(6, "Технология", 12 * 60 + 40, 13 * 60 + 20)
             ),
             6 to emptyList(),
             7 to emptyList()

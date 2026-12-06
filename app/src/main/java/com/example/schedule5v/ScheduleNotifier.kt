@@ -12,7 +12,6 @@ object ScheduleNotifier {
     const val CHANNEL_ID = "schedule_5v_alerts"
     private const val CHANNEL_NAME = "Расписание 5В"
     private const val NOTIF_DEPARTURE_ID = 5001
-    private const val NOTIF_LESSON_ID = 5002
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -29,14 +28,6 @@ object ScheduleNotifier {
     }
 
     fun showDepartureNotification(context: Context, title: String, message: String) {
-        sendNotification(context, NOTIF_DEPARTURE_ID, title, message)
-    }
-
-    fun showLessonNotification(context: Context, title: String, message: String) {
-        sendNotification(context, NOTIF_LESSON_ID, title, message)
-    }
-
-    private fun sendNotification(context: Context, id: Int, title: String, message: String) {
         ensureChannel(context)
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
@@ -44,7 +35,7 @@ object ScheduleNotifier {
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
-            id,
+            NOTIF_DEPARTURE_ID,
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -61,11 +52,11 @@ object ScheduleNotifier {
         val notification = builder
             .setContentTitle(title)
             .setContentText(message)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(R.drawable.ic_launcher_5v)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()
 
-        manager.notify(id, notification)
+        manager.notify(NOTIF_DEPARTURE_ID, notification)
     }
 }

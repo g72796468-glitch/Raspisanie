@@ -163,7 +163,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     "${activeLesson.number}. ${activeLesson.title} (${formatTime(activeLesson.startMinutes)}–${formatTime(activeLesson.endMinutes)})"
                 )
                 views.setProgressBar(R.id.pbLessonProgress, 100, progress, false)
-                views.setInt(R.id.pbLessonProgress, "setProgressTintList", android.content.res.ColorStateList.valueOf(accentColor))
                 views.setTextViewText(R.id.tvMoodLine, getActiveMood(activeLesson.number, leftMin))
             }
             nextLesson != null -> {
@@ -180,7 +179,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     "Следующий: ${nextLesson.title} (${formatTime(nextLesson.startMinutes)})"
                 )
                 views.setProgressBar(R.id.pbLessonProgress, 100, progress, false)
-                views.setInt(R.id.pbLessonProgress, "setProgressTintList", android.content.res.ColorStateList.valueOf(accentColor))
                 views.setTextViewText(R.id.tvMoodLine, getBreakMood(previousLesson == null, untilMin))
             }
             else -> {
@@ -192,7 +190,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     if (lessons.isEmpty()) "Выходной • Уроков нет" else "Уроков: ${lessons.size} (${formatTime(lessons.first().startMinutes)}–${formatTime(lessons.last().endMinutes)})"
                 )
                 views.setProgressBar(R.id.pbLessonProgress, 100, 0, false)
-                views.setInt(R.id.pbLessonProgress, "setProgressTintList", android.content.res.ColorStateList.valueOf(freeColor))
                 views.setTextViewText(R.id.tvMoodLine, getFreeMood(isToday, targetDayOfWeek, lessons.isEmpty()))
             }
         }
@@ -287,37 +284,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         } else {
             "🎉 На сегодня звонки всё — можно отдохнуть!"
         }
-    }
-
-    private fun formatTime(totalMinutes: Int): String {
-        val h = totalMinutes / 60
-        val m = totalMinutes % 60
-        return String.format("%02d:%02d", h, m)
-    }
-}
-getManager.EXTRA_APPWIDGET_ID, appWidgetId)
-        }
-        val cyclePendingIntent = PendingIntent.getBroadcast(
-            context,
-            appWidgetId * 10 + 1,
-            cycleDayIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        views.setOnClickPendingIntent(R.id.tvHeaderDay, cyclePendingIntent)
-
-        val refreshIntent = Intent(context, ScheduleWidgetProvider::class.java).apply {
-            action = ACTION_REFRESH_TODAY
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-        }
-        val refreshPendingIntent = PendingIntent.getBroadcast(
-            context,
-            appWidgetId * 10 + 2,
-            refreshIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        views.setOnClickPendingIntent(R.id.tvStatusBadge, refreshPendingIntent)
-
-        appWidgetManager.updateAppWidget(appWidgetId, views)
     }
 
     private fun formatTime(totalMinutes: Int): String {

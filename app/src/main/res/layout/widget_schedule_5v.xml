@@ -19,7 +19,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="5В • ПН"
-            android:textColor="#E2E8F0"
+            android:textColor="#F1F5F9"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -40,7 +40,7 @@
         android:id="@+id/tvCurrentLesson"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="7dp"
         android:ellipsize="end"
         android:maxLines="1"
         android:text="Выходной • Уроков нет"
@@ -59,14 +59,25 @@
         android:progressTint="#38BDF8" />
 
     <TextView
+        android:id="@+id/tvMoodLine"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="✨ Можно выдохнуть и перезагрузиться"
+        android:textColor="#CBD5E1"
+        android:textSize="11sp" />
+
+    <TextView
         android:id="@+id/tvDaySchedule"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="5dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="2"
-        android:text="Расписание на выходной не задано"
+        android:text="Расписание на этот день не задано"
         android:textColor="#94A3B8"
         android:textSize="12sp" />
 
@@ -74,8 +85,8 @@
         android:id="@+id/tvUpdatedAt"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="обн. --:-- • тап по дню — сменить день"
+        android:layout_marginTop="3dp"
+        android:text="обн. --:-- • день: сменить"
         android:textColor="#64748B"
         android:textSize="10sp" />
 

@@ -192,18 +192,18 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 activeLesson != null -> lessons.filter { it.number > activeLesson.number }
                 nextLesson != null -> lessons.filter { it.number >= nextLesson.number }
                 else -> emptyList()
-            }.take(3)
+            }.take(7)
 
             val scheduleText = when {
                 lessons.isEmpty() -> "Расписание на этот день не задано"
                 upcomingList.isEmpty() -> "Больше уроков в этот день нет"
                 else -> {
                     val countSuffix = if (remainingLessons.isNotEmpty()) {
-                        " • осталось: ${remainingLessons.size} ур."
+                        "\nОсталось уроков: ${remainingLessons.size}"
                     } else {
                         ""
                     }
-                    "Далее: " + upcomingList.joinToString(" • ") {
+                    upcomingList.joinToString("\n") {
                         "${it.number}. ${it.title} (${formatTime(it.startMinutes)})"
                     } + countSuffix
                 }

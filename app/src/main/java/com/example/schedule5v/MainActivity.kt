@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Calendar
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -137,7 +138,7 @@ class MainActivity : Activity() {
                 )
             }
 
-            val timeText = "${formatMinutes(lesson.startMinutes)} — ${formatMinutes(lesson.endMinutes)}"
+            val timeText = "${formatMinutes(lesson.startMinutes)} —${formatMinutes(lesson.endMinutes)}"
             val badge = if (isActive) " • СЕЙЧАС" else ""
 
             val lessonTitle = TextView(this).apply {
@@ -175,6 +176,7 @@ class MainActivity : Activity() {
                 refreshAllWidgets()
                 val updatedAt = Calendar.getInstance()
                 val stamp = String.format(
+                    Locale.getDefault(),
                     "%02d:%02d",
                     updatedAt.get(Calendar.HOUR_OF_DAY),
                     updatedAt.get(Calendar.MINUTE)
@@ -208,69 +210,5 @@ class MainActivity : Activity() {
 
         val notifParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-
-        root.addView(refreshButton, refreshParams)
-        root.addView(testNotifButton, notifParams)
-        scrollView.addView(root)
-        setContentView(scrollView)
-
-        refreshAllWidgets()
-    }
-
-    private fun formatModeButtonText(mode: String): String {
-        return if (mode == ScheduleWidgetProvider.MODE_SCHEDULE) {
-            "Виджет: Расписание → Сменить на Выход 07:40"
-        } else {
-            "Виджет: Выход 07:40 → Сменить на Расписание"
-        }
-    }
-
-    private fun formatDepartureToggleText(enabled: Boolean): String {
-        return if (enabled) {
-            "Напоминание о выходе в 07:40: ВКЛ"
-        } else {
-            "Напоминание о выходе в 07:40: ВЫКЛ"
-        }
-    }
-
-    private fun buildStatusSummary(nowMinutes: Int, departureEnabled: Boolean, mode: String): String {
-        val modeLabel = if (mode == ScheduleWidgetProvider.MODE_DEPARTURE) "режим «Выход 07:40»" else "режим «Расписание»"
-        val departureNote = if (departureEnabled) "сигнал 07:40 вкл" else "сигнал 07:40 выкл"
-        if (nowMinutes < departureMinutes) {
-            val diff = departureMinutes - nowMinutes
-            return "Выход в 07:40 • осталось $diff мин ($modeLabel, $departureNote)"
-        }
-        val active = lessons.firstOrNull { nowMinutes in it.startMinutes..it.endMinutes }
-        if (active != null) {
-            val left = active.endMinutes - nowMinutes
-            return "Идёт ${active.number} урок: ${active.subject} • до звонка $left мин ($modeLabel)"
-        }
-        val next = lessons.firstOrNull { nowMinutes < it.startMinutes }
-        if (next != null) {
-            val wait = next.startMinutes - nowMinutes
-            return "Перемена • до ${next.subject} ($wait мин, $modeLabel)"
-        }
-        return "Уроки завершены • $modeLabel, $departureNote"
-    }
-
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
-            }
-        }
-    }
-
-    private fun refreshAllWidgets() {
-        val manager = AppWidgetManager.getInstance(this)
-        val component = ComponentName(this, ScheduleWidgetProvider::class.java)
-        val widgetIds = manager.getAppWidgetIds(component)
-        for (id in widgetIds) {
-            ScheduleWidgetProvider.updateAppWidget(this, manager, id)
-        }
-    }
-}
+            LinearLayout.
+            

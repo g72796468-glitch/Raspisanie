@@ -98,15 +98,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val targetDayOfWeek = dayOrder[(todayIndex + dayOffset) % dayOrder.size]
             val isToday = targetDayOfWeek == todayDayOfWeek
 
-            val shortDayName = when (targetDayOfWeek) {
-                Calendar.MONDAY -> "ПН"
-                Calendar.TUESDAY -> "ВТ"
-                Calendar.WEDNESDAY -> "СР"
-                Calendar.THURSDAY -> "ЧТ"
-                Calendar.FRIDAY -> "ПТ"
-                Calendar.SATURDAY -> "СБ"
-                else -> "ВС"
-            }
+            val shortDayName = getShortDayName(targetDayOfWeek)
             val dayLabel = if (isToday) "5В • $shortDayName" else "5В • $shortDayName (просмотр)"
 
             val lessons = weeklySchedule[targetDayOfWeek].orEmpty()
@@ -158,19 +150,41 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                         "Следующий: ${nextLesson.title} (${formatTime(nextLesson.startMinutes)})"
                     )
                     views.setProgressBar(R.id.pbLessonProgress, 100, progress, false)
-                    views.setTextViewText(R.id.tvMoodLine, getBreakMood(previousLesson == null, untilMin))
+                    views.setTextViewText(R.id.tvMoodLine, getBreakMood(previousLesson == null, untilMin, nowMinutes))
                 }
                 else -> {
                     val freeColor = Color.parseColor("#38BDF8")
+                    val nextSchoolDay = findNextSchoolDay(targetDayOfWeek)
+                    val nextSchoolLessons = weeklySchedule[nextSchoolDay].orEmpty()
+                    val nextSchoolShort = getShortDayName(nextSchoolDay)
+
                     views.setTextViewText(R.id.tvStatusBadge, if (isToday) "СВОБОДНО" else "ДЕНЬ")
                     views.setTextColor(R.id.tvStatusBadge, freeColor)
                     views.setTextViewText(
                         R.id.tvCurrentLesson,
-                        if (lessons.isEmpty()) "Выходной • Уроков нет" else "Уроков: ${lessons.size} (${formatTime(lessons.first().startMinutes)}–${formatTime(lessons.last().endMinutes)})"
+                        if (lessons.isEmpty()) {
+                            if (nextSchoolLessons.isNotEmpty()) {
+                                "Выходной • Ближайший: $nextSchoolShort (${nextSchoolLessons.size} ур.)"
+                            } else {
+                                "Выходной • Уроков нет"
+                            }
+                        } else {
+                            "Уроков: ${lessons.size} (${formatTime(lessons.first().startMinutes)}–${formatTime(lessons.last().endMinutes)})"
+                        }
                     )
                     views.setProgressBar(R.id.pbLessonProgress, 100, 0, false)
-                    views.setTextViewText(R.id.tvMoodLine, getFreeMood(isToday, targetDayOfWeek, lessons.isEmpty()))
+                    views.setTextViewText(
+                        R.id.tvMoodLine,
+                        getFreeMood(isToday, targetDayOfWeek, lessons.isEmpty(), nowMinutes)
+                    )
                 }
+            }
+
+            val remainingLessons = when {
+                !isToday -> lessons
+                activeLesson != null -> lessons.filter { it.number >= activeLesson.number }
+                nextLesson != null -> lessons.filter { it.number >= nextLesson.number }
+                else -> emptyList()
             }
 
             val upcomingList = when {
@@ -183,8 +197,15 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val scheduleText = when {
                 lessons.isEmpty() -> "Расписание на этот день не задано"
                 upcomingList.isEmpty() -> "Больше уроков в этот день нет"
-                else -> "Далее: " + upcomingList.joinToString(" • ") {
-                    "${it.number}. ${it.title} (${formatTime(it.startMinutes)})"
+                else -> {
+                    val countSuffix = if (remainingLessons.isNotEmpty()) {
+                        " • осталось: ${remainingLessons.size} ур."
+                    } else {
+                        ""
+                    }
+                    "Далее: " + upcomingList.joinToString(" • ") {
+                        "${it.number}. ${it.title} (${formatTime(it.startMinutes)})"
+                    } + countSuffix
                 }
             }
 
@@ -223,6 +244,29 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
+        private fun findNextSchoolDay(fromDay: Int): Int {
+            val startIdx = dayOrder.indexOf(fromDay).coerceAtLeast(0)
+            for (step in 1..dayOrder.size) {
+                val candidate = dayOrder[(startIdx + step) % dayOrder.size]
+                if (!weeklySchedule[candidate].isNullOrEmpty()) {
+                    return candidate
+                }
+            }
+            return Calendar.MONDAY
+        }
+
+        private fun getShortDayName(dayOfWeek: Int): String {
+            return when (dayOfWeek) {
+                Calendar.MONDAY -> "ПН"
+                Calendar.TUESDAY -> "ВТ"
+                Calendar.WEDNESDAY -> "СР"
+                Calendar.THURSDAY -> "ЧТ"
+                Calendar.FRIDAY -> "ПТ"
+                Calendar.SATURDAY -> "СБ"
+                else -> "ВС"
+            }
+        }
+
         private fun getSubjectAccentColor(title: String): Int {
             val lower = title.lowercase()
             return when {
@@ -245,21 +289,34 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun getBreakMood(isBeforeFirstLesson: Boolean, untilMin: Int): String {
+        private fun getBreakMood(isBeforeFirstLesson: Boolean, untilMin: Int, nowMinutes: Int): String {
             return when {
                 isBeforeFirstLesson && untilMin <= 15 -> "🎒 Пора собирать рюкзак — скоро старт!"
-                isBeforeFirstLesson -> "☕ Утро только раскачивается — можно настроиться"
+                isBeforeFirstLesson && nowMinutes < 9 * 60 -> "☕ Утро только раскачивается — можно настроиться"
+                isBeforeFirstLesson -> "⏰ Скоро начнутся занятия — самое время собраться"
                 untilMin <= 5 -> "🔔 Перемена подходит к концу — готовимся"
                 else -> "🌿 Перемена — время передохнуть и сменить фокус"
             }
         }
 
-        private fun getFreeMood(isToday: Boolean, targetDay: Int, isEmpty: Boolean): String {
+        private fun getFreeMood(
+            isToday: Boolean,
+            targetDay: Int,
+            isEmpty: Boolean,
+            nowMinutes: Int
+        ): String {
             if (!isToday) {
                 return if (isEmpty) "💤 В этот день уроков нет" else "📅 Смотрим расписание заранее"
             }
-            return if (targetDay == Calendar.SATURDAY || targetDay == Calendar.SUNDAY) {
-                "🛋️ Выходной режим — никаких звонков и спешки"
+            if (targetDay == Calendar.SATURDAY || targetDay == Calendar.SUNDAY) {
+                return if (nowMinutes >= 18 * 60) {
+                    "🌙 Вечер выходного — самый уютный отдых"
+                } else {
+                    "🛋️ Выходной режим — никаких звонков и спешки"
+                }
+            }
+            return if (nowMinutes >= 18 * 60) {
+                "🌙 Уроки позади — отличный вечер для отдыха"
             } else {
                 "🎉 На сегодня звонки всё — можно отдохнуть!"
             }

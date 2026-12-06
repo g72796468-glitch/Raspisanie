@@ -29,5 +29,10 @@
             </intent-filter>
 
             <meta-data
-                android:name="
-                
+                android:name="android.appwidget.provider"
+                android:resource="@xml/schedule_widget_5v_info" />
+        </receiver>
+
+    </application>
+
+</manifest>

@@ -114,7 +114,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val dayOffset = prefs.getInt(KEY_DAY_OFFSET + widgetId, 0)
+        val dayOffset = prefs.getInt(KEY_DAY_OFFSET + appWidgetId, 0)
         val todayIndex = dayOrder.indexOf(todayDayOfWeek).coerceAtLeast(0)
         val targetDayOfWeek = dayOrder[(todayIndex + dayOffset) % dayOrder.size]
         val isToday = targetDayOfWeek == todayDayOfWeek

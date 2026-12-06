@@ -30,7 +30,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
     companion object {
         const val PREFS_NAME = "schedule_5v_prefs"
         const val KEY_WIDGET_MODE = "widget_mode"
-        const val KEY_SELECTED_DAY = "selected_day" // 0 = сегодня, 1..5 = Пн..Пт
+        const val KEY_SELECTED_DAY = "selected_day" // 0 = сегодня, 1..7 = Пн..Вс
         const val MODE_SCHEDULE = "schedule"
         const val MODE_DEPARTURE = "departure"
         const val DEPARTURE_MINUTES = 7 * 60 + 40 // 07:40
@@ -40,7 +40,9 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             2 to "ВТ",
             3 to "СР",
             4 to "ЧТ",
-            5 to "ПТ"
+            5 to "ПТ",
+            6 to "СБ",
+            7 to "ВС"
         )
 
         private val lessonsByDay: Map<Int, List<WidgetLesson>> = mapOf(
@@ -81,7 +83,9 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 WidgetLesson(3, "Английский язык", 10 * 60, 10 * 60 + 40),
                 WidgetLesson(4, "Физкультура", 10 * 60 + 55, 11 * 60 + 35),
                 WidgetLesson(5, "Классный час 5В", 11 * 60 + 50, 12 * 60 + 30)
-            )
+            ),
+            6 to emptyList(),
+            7 to emptyList()
         )
 
         fun updateAppWidget(
@@ -100,13 +104,16 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 Calendar.WEDNESDAY -> 3
                 Calendar.THURSDAY -> 4
                 Calendar.FRIDAY -> 5
+                Calendar.SATURDAY -> 6
+                Calendar.SUNDAY -> 7
                 else -> 1
             }
 
             val savedDay = prefs.getInt(KEY_SELECTED_DAY, 0)
-            val activeDay = if (savedDay in 1..5) savedDay else todayDay
+            val activeDay = if (savedDay in 1..7) savedDay else todayDay
             val shortDay = dayShortNames[activeDay] ?: "ПН"
-            val dayLessons = lessonsByDay[activeDay] ?: lessonsByDay[1].orEmpty()
+            val isWeekend = activeDay == 6 || activeDay == 7
+            val dayLessons = lessonsByDay[activeDay].orEmpty()
 
             val activeLesson = dayLessons.firstOrNull { nowMinutes in it.startMinutes..it.endMinutes }
             val nextLesson = dayLessons.firstOrNull { nowMinutes < it.startMinutes }
@@ -126,6 +133,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     activeLesson != null -> "УРОК ${activeLesson.number}"
                     else -> "ЧИЛЛ"
                 }
+            } else if (isWeekend) {
+                "ВЫХОДНОЙ"
             } else {
                 when {
                     activeLesson != null -> "УРОК ${activeLesson.number}"
@@ -141,8 +150,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 } else if (activeLesson != null) {
                     "Сейчас: ${activeLesson.number}. ${activeLesson.subject}"
                 } else {
-                    "Режим выхода 07:40 • уроков всего ${dayLessons.size}"
+                    "Режим выхода 07:40"
                 }
+            } else if (isWeekend) {
+                "Выходной день • уроков нет"
             } else {
                 when {
                     activeLesson != null -> "Сейчас: ${activeLesson.number}. ${activeLesson.subject}"
@@ -178,9 +189,13 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 "Режим виджета: Расписание • тап по дню меняет день"
             }
 
-            val scheduleText = dayLessons.joinToString("\n") { lesson ->
-                val mark = if (activeLesson?.number == lesson.number) "▶ " else ""
-                "$mark${lesson.number}. ${lesson.subject} (${formatTime(lesson.startMinutes)}–${formatTime(lesson.endMinutes)})"
+            val scheduleText = if (isWeekend) {
+                "Выходной день — уроков нет.\nТапни по дню сверху, чтобы переключить день."
+            } else {
+                dayLessons.joinToString("\n") { lesson ->
+                    val mark = if (activeLesson?.number == lesson.number) "▶ " else ""
+                    "$mark${lesson.number}. ${lesson.subject} (${formatTime(lesson.startMinutes)}–${formatTime(lesson.endMinutes)})"
+                }
             }
 
             val updatedStamp = "${now.get(Calendar.HOUR_OF_DAY).toString().padStart(2, '0')}:${
@@ -196,7 +211,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.tvDaySchedule, scheduleText)
             views.setTextViewText(R.id.tvUpdatedAt, "Обновлено в $updatedStamp")
 
-            // Клик по заголовку дня листает день (ПН -> ВТ -> ... -> ПТ) через WidgetActionActivity
             val cycleDayIntent = Intent(context, WidgetActionActivity::class.java).apply {
                 putExtra(WidgetActionActivity.EXTRA_ACTION_MODE, WidgetActionActivity.MODE_CYCLE_DAY)
             }
@@ -208,7 +222,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.tvHeaderDay, cycleDayPending)
 
-            // Клик по списку уроков открывает приложение
             val openIntent = Intent(context, MainActivity::class.java)
             val openPending = PendingIntent.getActivity(
                 context,

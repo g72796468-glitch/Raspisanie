@@ -4,70 +4,396 @@ import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.util.Calendar
 
-class WidgetActionActivity : Activity() {
+class MainActivity : Activity() {
+
+    data class LessonItem(
+        val number: Int,
+        val subject: String,
+        val startMinutes: Int,
+        val endMinutes: Int
+    )
+
+    private val departureMinutes = ScheduleWidgetProvider.DEPARTURE_MINUTES // 07:40
+    private val keyDepartureEnabled = "departure_0740_enabled"
+
+    private val dayNames = mapOf(
+        1 to "Понедельник",
+        2 to "Вторник",
+        3 to "Среда",
+        4 to "Четверг",
+        5 to "Пятница"
+    )
+
+    private val scheduleByDay: Map<Int, List<LessonItem>> = mapOf(
+        1 to listOf(
+            LessonItem(1, "Разговоры о важном", 8 * 60 + 15, 8 * 60 + 55),
+            LessonItem(2, "Математика", 9 * 60 + 5, 9 * 60 + 45),
+            LessonItem(3, "Русский язык", 10 * 60, 10 * 60 + 40),
+            LessonItem(4, "Литература", 10 * 60 + 55, 11 * 60 + 35),
+            LessonItem(5, "Английский язык", 11 * 60 + 50, 12 * 60 + 30),
+            LessonItem(6, "Физкультура", 12 * 60 + 40, 13 * 60 + 20)
+        ),
+        2 to listOf(
+            LessonItem(1, "Математика", 8 * 60 + 15, 8 * 60 + 55),
+            LessonItem(2, "Окружающий мир", 9 * 60 + 5, 9 * 60 + 45),
+            LessonItem(3, "Русский язык", 10 * 60, 10 * 60 + 40),
+            LessonItem(4, "ИЗО", 10 * 60 + 55, 11 * 60 + 35),
+            LessonItem(5, "Технология", 11 * 60 + 50, 12 * 60 + 30)
+        ),
+        3 to listOf(
+            LessonItem(1, "Русский язык", 8 * 60 + 15, 8 * 60 + 55),
+            LessonItem(2, "Математика", 9 * 60 + 5, 9 * 60 + 45),
+            LessonItem(3, "Литература", 10 * 60, 10 * 60 + 40),
+            LessonItem(4, "Английский язык", 10 * 60 + 55, 11 * 60 + 35),
+            LessonItem(5, "Музыка", 11 * 60 + 50, 12 * 60 + 30),
+            LessonItem(6, "Физкультура", 12 * 60 + 40, 13 * 60 + 20)
+        ),
+        4 to listOf(
+            LessonItem(1, "Математика", 8 * 60 + 15, 8 * 60 + 55),
+            LessonItem(2, "Русский язык", 9 * 60 + 5, 9 * 60 + 45),
+            LessonItem(3, "Окружающий мир", 10 * 60, 10 * 60 + 40),
+            LessonItem(4, "Информатика (5В)", 10 * 60 + 55, 11 * 60 + 35),
+            LessonItem(5, "Литература", 11 * 60 + 50, 12 * 60 + 30)
+        ),
+        5 to listOf(
+            LessonItem(1, "Русский язык", 8 * 60 + 15, 8 * 60 + 55),
+            LessonItem(2, "Математика", 9 * 60 + 5, 9 * 60 + 45),
+            LessonItem(3, "Английский язык", 10 * 60, 10 * 60 + 40),
+            LessonItem(4, "Физкультура", 10 * 60 + 55, 11 * 60 + 35),
+            LessonItem(5, "Классный час 5В", 11 * 60 + 50, 12 * 60 + 30)
+        )
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val action = intent?.getStringExtra(EXTRA_ACTION_MODE) ?: MODE_TOGGLE_WIDGET_MODE
-        when (action) {
-            MODE_CYCLE_DAY -> cycleDay(this)
-            MODE_REFRESH_TODAY -> resetToToday(this)
-            else -> toggleWidgetMode(this)
+        requestNotificationPermissionIfNeeded()
+        ScheduleNotifier.ensureChannel(this)
+
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        var departureEnabled = prefs.getBoolean(keyDepartureEnabled, true)
+        var widgetMode = prefs.getString(
+            ScheduleWidgetProvider.KEY_WIDGET_MODE,
+            ScheduleWidgetProvider.MODE_SCHEDULE
+        ) ?: ScheduleWidgetProvider.MODE_SCHEDULE
+
+        val now = Calendar.getInstance()
+        val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        val todayCode = mapCalendarDayToSchoolDay(now.get(Calendar.DAY_OF_WEEK))
+
+        var selectedDayCode = prefs.getInt(ScheduleWidgetProvider.KEY_SELECTED_DAY, 0)
+        if (selectedDayCode == 0) {
+            selectedDayCode = todayCode
         }
 
-        val manager = AppWidgetManager.getInstance(this)
-        val component = ComponentName(this, ScheduleWidgetProvider::class.java)
-        val ids = manager.getAppWidgetIds(component)
-        for (id in ids) {
-            ScheduleWidgetProvider.updateAppWidget(this, manager, id)
-        }
+        val scrollView = ScrollView(this)
+        scrollView.setBackgroundColor(Color.parseColor("#070B12"))
 
-        finish()
-    }
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.setPadding(44, 60, 44, 60)
 
-    companion object {
-        const val EXTRA_ACTION_MODE = "extra_action_mode"
-        const val MODE_CYCLE_DAY = "mode_cycle_day"
-        const val MODE_REFRESH_TODAY = "mode_refresh_today"
-        const val MODE_TOGGLE_WIDGET_MODE = "mode_toggle_widget_mode"
+        val titleView = TextView(this)
+        titleView.text = "Расписание 5В"
+        titleView.setTextColor(Color.parseColor("#F8FAFC"))
+        titleView.textSize = 26f
 
-        fun cycleDay(context: Context) {
-            val prefs = context.getSharedPreferences(
-                ScheduleWidgetProvider.PREFS_NAME,
-                Context.MODE_PRIVATE
+        val dayLabelView = TextView(this)
+        dayLabelView.setTextColor(Color.parseColor("#A5F3FC"))
+        dayLabelView.textSize = 16f
+        dayLabelView.setPadding(0, 8, 0, 4)
+
+        val subtitleView = TextView(this)
+        subtitleView.setTextColor(Color.parseColor("#38BDF8"))
+        subtitleView.textSize = 15f
+        subtitleView.setPadding(0, 4, 0, 20)
+
+        val lessonsContainer = LinearLayout(this)
+        lessonsContainer.orientation = LinearLayout.VERTICAL
+
+        val cycleDayButton = Button(this)
+        cycleDayButton.setTextColor(Color.parseColor("#F8FAFC"))
+        cycleDayButton.setBackgroundColor(Color.parseColor("#1D4ED8"))
+        cycleDayButton.gravity = Gravity.CENTER
+        cycleDayButton.setPadding(32, 22, 32, 22)
+
+        val todayDayButton = Button(this)
+        todayDayButton.text = "Вернуть на сегодня"
+        todayDayButton.setTextColor(Color.parseColor("#F8FAFC"))
+        todayDayButton.setBackgroundColor(Color.parseColor("#1E293B"))
+        todayDayButton.gravity = Gravity.CENTER
+        todayDayButton.setPadding(32, 20, 32, 20)
+
+        val switchModeButton = Button(this)
+        switchModeButton.setTextColor(Color.parseColor("#070B12"))
+        switchModeButton.setBackgroundColor(Color.parseColor("#38BDF8"))
+        switchModeButton.gravity = Gravity.CENTER
+        switchModeButton.setPadding(32, 22, 32, 22)
+
+        val toggleDepartureButton = Button(this)
+        toggleDepartureButton.setTextColor(Color.parseColor("#F8FAFC"))
+        toggleDepartureButton.setBackgroundColor(Color.parseColor("#1E293B"))
+        toggleDepartureButton.gravity = Gravity.CENTER
+        toggleDepartureButton.setPadding(32, 20, 32, 20)
+
+        fun renderAll() {
+            val activeDay = if (selectedDayCode in 1..5) selectedDayCode else todayCode
+            val dayName = dayNames[activeDay] ?: "Понедельник"
+            val isToday = activeDay == todayCode
+            val dayLessons = scheduleByDay[activeDay] ?: scheduleByDay[1].orEmpty()
+
+            dayLabelView.text = if (isToday) {
+                "День: $dayName (Сегодня)"
+            } else {
+                "День: $dayName (Просмотр другого дня)"
+            }
+            cycleDayButton.text = "Сменить день (сейчас: $dayName)"
+            switchModeButton.text = formatModeButtonText(widgetMode)
+            toggleDepartureButton.text = formatDepartureToggleText(departureEnabled)
+            subtitleView.text = buildStatusSummary(
+                currentMinutes,
+                departureEnabled,
+                widgetMode,
+                dayName,
+                isToday,
+                dayLessons
             )
-            val currentDay = prefs.getInt(ScheduleWidgetProvider.KEY_SELECTED_DAY, 1)
-            val nextDay = if (currentDay >= 5) 1 else currentDay + 1
-            prefs.edit().putInt(ScheduleWidgetProvider.KEY_SELECTED_DAY, nextDay).apply()
+
+            lessonsContainer.removeAllViews()
+            for (lesson in dayLessons) {
+                val isActiveNow = isToday && currentMinutes in lesson.startMinutes..lesson.endMinutes
+                val rowBg = if (isActiveNow) "#172554" else "#111827"
+                val titleColor = if (isActiveNow) "#7DD3FC" else "#F8FAFC"
+                val badge = if (isActiveNow) " • СЕЙЧАС" else ""
+                val startStr = formatMinutes(lesson.startMinutes)
+                val endStr = formatMinutes(lesson.endMinutes)
+
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.VERTICAL
+                row.setPadding(28, 20, 28, 20)
+                row.setBackgroundColor(Color.parseColor(rowBg))
+
+                val lessonTitle = TextView(this)
+                lessonTitle.text = "${lesson.number}. ${lesson.subject}$badge"
+                lessonTitle.setTextColor(Color.parseColor(titleColor))
+                lessonTitle.textSize = 16f
+
+                val lessonTime = TextView(this)
+                lessonTime.text = "$startStr — $endStr"
+                lessonTime.setTextColor(Color.parseColor("#94A3B8"))
+                lessonTime.textSize = 13f
+                lessonTime.setPadding(0, 4, 0, 0)
+
+                row.addView(lessonTitle)
+                row.addView(lessonTime)
+
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                params.bottomMargin = 14
+                lessonsContainer.addView(row, params)
+            }
         }
 
-        fun resetToToday(context: Context) {
-            val prefs = context.getSharedPreferences(
-                ScheduleWidgetProvider.PREFS_NAME,
-                Context.MODE_PRIVATE
-            )
+        cycleDayButton.setOnClickListener {
+            selectedDayCode = if (selectedDayCode >= 5) 1 else selectedDayCode + 1
+            prefs.edit().putInt(ScheduleWidgetProvider.KEY_SELECTED_DAY, selectedDayCode).apply()
+            renderAll()
+            refreshAllWidgets()
+        }
+
+        todayDayButton.setOnClickListener {
+            selectedDayCode = todayCode
             prefs.edit().putInt(ScheduleWidgetProvider.KEY_SELECTED_DAY, 0).apply()
+            renderAll()
+            refreshAllWidgets()
         }
 
-        fun toggleWidgetMode(context: Context) {
-            val prefs = context.getSharedPreferences(
-                ScheduleWidgetProvider.PREFS_NAME,
-                Context.MODE_PRIVATE
-            )
-            val current = prefs.getString(
-                ScheduleWidgetProvider.KEY_WIDGET_MODE,
-                ScheduleWidgetProvider.MODE_SCHEDULE
-            ) ?: ScheduleWidgetProvider.MODE_SCHEDULE
-
-            val next = if (current == ScheduleWidgetProvider.MODE_SCHEDULE) {
+        switchModeButton.setOnClickListener {
+            widgetMode = if (widgetMode == ScheduleWidgetProvider.MODE_SCHEDULE) {
                 ScheduleWidgetProvider.MODE_DEPARTURE
             } else {
                 ScheduleWidgetProvider.MODE_SCHEDULE
             }
-            prefs.edit().putString(ScheduleWidgetProvider.KEY_WIDGET_MODE, next).apply()
+            prefs.edit().putString(ScheduleWidgetProvider.KEY_WIDGET_MODE, widgetMode).apply()
+            renderAll()
+            refreshAllWidgets()
+        }
+
+        toggleDepartureButton.setOnClickListener {
+            departureEnabled = !departureEnabled
+            prefs.edit().putBoolean(keyDepartureEnabled, departureEnabled).apply()
+            renderAll()
+        }
+
+        val btnParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        btnParams.bottomMargin = 12
+
+        val sectionTitle = TextView(this)
+        sectionTitle.text = "Уроки выбранного дня"
+        sectionTitle.setTextColor(Color.parseColor("#94A3B8"))
+        sectionTitle.textSize = 14f
+        sectionTitle.setPadding(0, 16, 0, 12)
+
+        val refreshButton = Button(this)
+        refreshButton.text = "Обновить виджет сейчас"
+        refreshButton.setTextColor(Color.parseColor("#F8FAFC"))
+        refreshButton.setBackgroundColor(Color.parseColor("#1E293B"))
+        refreshButton.gravity = Gravity.CENTER
+        refreshButton.setPadding(32, 22, 32, 22)
+        refreshButton.setOnClickListener {
+            refreshAllWidgets()
+            val updatedAt = Calendar.getInstance()
+            val h = updatedAt.get(Calendar.HOUR_OF_DAY).toString().padStart(2, '0')
+            val m = updatedAt.get(Calendar.MINUTE).toString().padStart(2, '0')
+            refreshButton.text = "Виджет обновлён в $h:$m ✓"
+        }
+
+        val testNotifButton = Button(this)
+        testNotifButton.text = "Проверить уведомление (выход 07:40)"
+        testNotifButton.setTextColor(Color.parseColor("#070B12"))
+        testNotifButton.setBackgroundColor(Color.parseColor("#38BDF8"))
+        testNotifButton.gravity = Gravity.CENTER
+        testNotifButton.setPadding(32, 22, 32, 22)
+        testNotifButton.setOnClickListener {
+            ScheduleNotifier.showDepartureNotification(
+                this@MainActivity,
+                "Выход из дома • 07:40",
+                "Пора собираться в школу на расписание 5В."
+            )
+        }
+
+        root.addView(titleView)
+        root.addView(dayLabelView)
+        root.addView(subtitleView)
+        root.addView(cycleDayButton, LinearLayout.LayoutParams(btnParams))
+        root.addView(todayDayButton, LinearLayout.LayoutParams(btnParams))
+        root.addView(switchModeButton, LinearLayout.LayoutParams(btnParams))
+        root.addView(toggleDepartureButton, LinearLayout.LayoutParams(btnParams))
+        root.addView(sectionTitle)
+        root.addView(lessonsContainer)
+
+        val refreshParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        refreshParams.topMargin = 12
+        refreshParams.bottomMargin = 12
+
+        val notifParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+
+        root.addView(refreshButton, refreshParams)
+        root.addView(testNotifButton, notifParams)
+
+        scrollView.addView(root)
+        setContentView(scrollView)
+
+        renderAll()
+        refreshAllWidgets()
+    }
+
+    private fun mapCalendarDayToSchoolDay(calendarDay: Int): Int {
+        return when (calendarDay) {
+            Calendar.MONDAY -> 1
+            Calendar.TUESDAY -> 2
+            Calendar.WEDNESDAY -> 3
+            Calendar.THURSDAY -> 4
+            Calendar.FRIDAY -> 5
+            else -> 1
+        }
+    }
+
+    private fun formatMinutes(totalMinutes: Int): String {
+        val h = (totalMinutes / 60).toString().padStart(2, '0')
+        val m = (totalMinutes % 60).toString().padStart(2, '0')
+        return "$h:$m"
+    }
+
+    private fun formatModeButtonText(mode: String): String {
+        return if (mode == ScheduleWidgetProvider.MODE_SCHEDULE) {
+            "Виджет: Расписание → Сменить на Выход 07:40"
+        } else {
+            "Виджет: Выход 07:40 → Сменить на Расписание"
+        }
+    }
+
+    private fun formatDepartureToggleText(enabled: Boolean): String {
+        return if (enabled) {
+            "Напоминание о выходе в 07:40: ВКЛ"
+        } else {
+            "Напоминание о выходе в 07:40: ВЫКЛ"
+        }
+    }
+
+    private fun buildStatusSummary(
+        nowMinutes: Int,
+        departureEnabled: Boolean,
+        mode: String,
+        dayName: String,
+        isToday: Boolean,
+        dayLessons: List<LessonItem>
+    ): String {
+        val modeLabel = if (mode == ScheduleWidgetProvider.MODE_DEPARTURE) {
+            "режим «Выход 07:40»"
+        } else {
+            "режим «Расписание»"
+        }
+        val departureNote = if (departureEnabled) "сигнал 07:40 вкл" else "сигнал 07:40 выкл"
+
+        if (!isToday) {
+            return "$dayName • уроков: ${dayLessons.size} • $modeLabel"
+        }
+        if (nowMinutes < departureMinutes) {
+            val diff = departureMinutes - nowMinutes
+            return "Выход в 07:40 • осталось $diff мин ($modeLabel, $departureNote)"
+        }
+        val active = dayLessons.firstOrNull { nowMinutes in it.startMinutes..it.endMinutes }
+        if (active != null) {
+            val left = active.endMinutes - nowMinutes
+            return "Идёт ${active.number} урок: ${active.subject} • до звонка $left мин ($modeLabel)"
+        }
+        val next = dayLessons.firstOrNull { nowMinutes < it.startMinutes }
+        if (next != null) {
+            val wait = next.startMinutes - nowMinutes
+            return "Перемена • до ${next.subject} ($wait мин, $modeLabel)"
+        }
+        return "Уроки завершены • $modeLabel, $departureNote"
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
+            }
+        }
+    }
+
+    private fun refreshAllWidgets() {
+        val manager = AppWidgetManager.getInstance(this)
+        val component = ComponentName(this, ScheduleWidgetProvider::class.java)
+        val widgetIds = manager.getAppWidgetIds(component)
+        for (id in widgetIds) {
+            ScheduleWidgetProvider.updateAppWidget(this, manager, id)
         }
     }
 }

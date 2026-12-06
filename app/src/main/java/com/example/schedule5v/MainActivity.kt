@@ -130,7 +130,9 @@ class MainActivity : Activity() {
 
         for (lesson in lessons) {
             val isActive = currentMinutes in lesson.startMinutes..lesson.endMinutes
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(28, 20, 28, 20
-                           
+            val rowBg = if (isActive) "#172554" else "#111827"
+            val titleColor = if (isActive) "#7DD3FC" else "#F8FAFC"
+            val badge = if (isActive) " • СЕЙЧАС" else ""
+            val startStr = formatMinutes(lesson.startMinutes)
+            val endStr = formatMinutes(lesson.
+                                       

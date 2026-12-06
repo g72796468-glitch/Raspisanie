@@ -50,7 +50,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 WidgetLesson(3, "Русский язык", 10 * 60, 10 * 60 + 40),
                 WidgetLesson(4, "Литература", 10 * 60 + 55, 11 * 60 + 35),
                 WidgetLesson(5, "Английский язык", 11 * 60 + 50, 12 * 60 + 30),
-                WidgetLesson(6, "Физкультура", 12 * 60 + 40, 13 * 60 + 20)
+                WidgetLesson(6, "Физкультура", 12 * 60 + 40, 13 * 60 + 20),
+                WidgetLesson(7, "Технология", 13 * 60 + 30, 14 * 60 + 10)
             ),
             2 to listOf(
                 WidgetLesson(1, "Математика", 8 * 60 + 15, 8 * 60 + 55),
@@ -113,9 +114,9 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_schedule_5v)
 
             val headerText = if (mode == MODE_DEPARTURE) {
-                "5В • $shortDay • 07:40"
+                "5В • $shortDay • 07:40 ↻"
             } else {
-                "5В • $shortDay"
+                "5В • $shortDay ↻"
             }
 
             val badgeText = if (mode == MODE_DEPARTURE) {
@@ -172,9 +173,9 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             }
 
             val moodLineText = if (mode == MODE_DEPARTURE) {
-                "Режим виджета: Выход 07:40 • проверь рюкзак и сменку"
+                "Режим виджета: Выход 07:40 • тап по дню меняет день"
             } else {
-                "Режим виджета: Расписание • дней в сетке: 5"
+                "Режим виджета: Расписание • тап по дню меняет день"
             }
 
             val scheduleText = dayLessons.joinToString("\n") { lesson ->
@@ -195,15 +196,27 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.tvDaySchedule, scheduleText)
             views.setTextViewText(R.id.tvUpdatedAt, "Обновлено в $updatedStamp")
 
-            val openIntent = Intent(context, MainActivity::class.java)
-            val pendingIntent = PendingIntent.getActivity(
+            // Клик по заголовку дня листает день (ПН -> ВТ -> ... -> ПТ) через WidgetActionActivity
+            val cycleDayIntent = Intent(context, WidgetActionActivity::class.java).apply {
+                putExtra(WidgetActionActivity.EXTRA_ACTION_MODE, WidgetActionActivity.MODE_CYCLE_DAY)
+            }
+            val cycleDayPending = PendingIntent.getActivity(
                 context,
-                appWidgetId,
+                appWidgetId * 10 + 1,
+                cycleDayIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.tvHeaderDay, cycleDayPending)
+
+            // Клик по списку уроков открывает приложение
+            val openIntent = Intent(context, MainActivity::class.java)
+            val openPending = PendingIntent.getActivity(
+                context,
+                appWidgetId * 10 + 2,
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.tvHeaderDay, pendingIntent)
-            views.setOnClickPendingIntent(R.id.tvDaySchedule, pendingIntent)
+            views.setOnClickPendingIntent(R.id.tvDaySchedule, openPending)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

@@ -14,7 +14,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Calendar
-import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -134,5 +133,148 @@ class MainActivity : Activity() {
             val titleColor = if (isActive) "#7DD3FC" else "#F8FAFC"
             val badge = if (isActive) " • СЕЙЧАС" else ""
             val startStr = formatMinutes(lesson.startMinutes)
-            val endStr = formatMinutes(lesson.
-                                       
+            val endStr = formatMinutes(lesson.endMinutes)
+
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.VERTICAL
+            row.setPadding(28, 20, 28, 20)
+            row.setBackgroundColor(Color.parseColor(rowBg))
+
+            val lessonTitle = TextView(this)
+            lessonTitle.text = "${lesson.number}. ${lesson.subject}$badge"
+            lessonTitle.setTextColor(Color.parseColor(titleColor))
+            lessonTitle.textSize = 16f
+
+            val lessonTime = TextView(this)
+            lessonTime.text = "$startStr — $endStr"
+            lessonTime.setTextColor(Color.parseColor("#94A3B8"))
+            lessonTime.textSize = 13f
+            lessonTime.setPadding(0, 4, 0, 0)
+
+            row.addView(lessonTitle)
+            row.addView(lessonTime)
+
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            params.bottomMargin = 14
+            root.addView(row, params)
+        }
+
+        val refreshButton = Button(this).apply {
+            text = "Обновить виджет сейчас"
+            setTextColor(Color.parseColor("#F8FAFC"))
+            setBackgroundColor(Color.parseColor("#1E293B"))
+            gravity = Gravity.CENTER
+            setPadding(32, 24, 32, 24)
+            setOnClickListener {
+                refreshAllWidgets()
+                val updatedAt = Calendar.getInstance()
+                val h = updatedAt.get(Calendar.HOUR_OF_DAY).toString().padStart(2, '0')
+                val m = updatedAt.get(Calendar.MINUTE).toString().padStart(2, '0')
+                text = "Виджет обновлён в $h:$m ✓"
+            }
+        }
+
+        val testNotifButton = Button(this).apply {
+            text = "Проверить уведомление (выход 07:40)"
+            setTextColor(Color.parseColor("#070B12"))
+            setBackgroundColor(Color.parseColor("#38BDF8"))
+            gravity = Gravity.CENTER
+            setPadding(32, 24, 32, 24)
+            setOnClickListener {
+                ScheduleNotifier.showDepartureNotification(
+                    this@MainActivity,
+                    "Выход из дома • 07:40",
+                    "Пора собираться в школу на расписание 5В."
+                )
+            }
+        }
+
+        val refreshParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = 16
+            bottomMargin = 12
+        }
+
+        val notifParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+
+        root.addView(refreshButton, refreshParams)
+        root.addView(testNotifButton, notifParams)
+        scrollView.addView(root)
+        setContentView(scrollView)
+
+        refreshAllWidgets()
+    }
+
+    private fun formatMinutes(totalMinutes: Int): String {
+        val h = (totalMinutes / 60).toString().padStart(2, '0')
+        val m = (totalMinutes % 60).toString().padStart(2, '0')
+        return "$h:$m"
+    }
+
+    private fun formatModeButtonText(mode: String): String {
+        return if (mode == ScheduleWidgetProvider.MODE_SCHEDULE) {
+            "Виджет: Расписание → Сменить на Выход 07:40"
+        } else {
+            "Виджет: Выход 07:40 → Сменить на Расписание"
+        }
+    }
+
+    private fun formatDepartureToggleText(enabled: Boolean): String {
+        return if (enabled) {
+            "Напоминание о выходе в 07:40: ВКЛ"
+        } else {
+            "Напоминание о выходе в 07:40: ВЫКЛ"
+        }
+    }
+
+    private fun buildStatusSummary(nowMinutes: Int, departureEnabled: Boolean, mode: String): String {
+        val modeLabel = if (mode == ScheduleWidgetProvider.MODE_DEPARTURE) {
+            "режим «Выход 07:40»"
+        } else {
+            "режим «Расписание»"
+        }
+        val departureNote = if (departureEnabled) "сигнал 07:40 вкл" else "сигнал 07:40 выкл"
+        if (nowMinutes < departureMinutes) {
+            val diff = departureMinutes - nowMinutes
+            return "Выход в 07:40 • осталось $diff мин ($modeLabel, $departureNote)"
+        }
+        val active = lessons.firstOrNull { nowMinutes in it.startMinutes..it.endMinutes }
+        if (active != null) {
+            val left = active.endMinutes - nowMinutes
+            return "Идёт ${active.number} урок: ${active.subject} • до звонка $left мин ($modeLabel)"
+        }
+        val next = lessons.firstOrNull { nowMinutes < it.startMinutes }
+        if (next != null) {
+            val wait = next.startMinutes - nowMinutes
+            return "Перемена • до ${next.subject} ($wait мин, $modeLabel)"
+        }
+        return "Уроки завершены • $modeLabel, $departureNote"
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
+            }
+        }
+    }
+
+    private fun refreshAllWidgets() {
+        val manager = AppWidgetManager.getInstance(this)
+        val component = ComponentName(this, ScheduleWidgetProvider::class.java)
+        val widgetIds = manager.getAppWidgetIds(component)
+        for (id in widgetIds) {
+            ScheduleWidgetProvider.updateAppWidget(this, manager, id)
+        }
+    }
+}

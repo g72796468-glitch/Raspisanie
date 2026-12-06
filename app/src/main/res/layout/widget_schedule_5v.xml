@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widgetRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_widget_dark"
+    android:background="@drawable/bg_ios27_dark_glass"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -19,18 +18,18 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="5В • ПН"
-            android:textColor="#F1F5F9"
-            android:textSize="14sp"
+            android:textColor="#F8FAFC"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvStatusBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_status_pill"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="4dp"
-            android:text="СВОБОДНО"
+            android:background="@drawable/bg_ios27_badge"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="5dp"
+            android:text="ЧИЛЛ"
             android:textColor="#38BDF8"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -40,54 +39,51 @@
         android:id="@+id/tvCurrentLesson"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="Выходной • Уроков нет"
-        android:textColor="#FFFFFF"
-        android:textSize="15sp"
+        android:layout_marginTop="10dp"
+        android:textColor="#F1F5F9"
+        android:textSize="14sp"
         android:textStyle="bold" />
 
     <ProgressBar
         android:id="@+id/pbLessonProgress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="6dp"
-        android:layout_marginTop="6dp"
+        android:layout_height="5dp"
+        android:layout_marginTop="10dp"
         android:max="100"
         android:progress="0"
+        android:progressBackgroundTint="#22FFFFFF"
         android:progressTint="#38BDF8" />
 
     <TextView
         android:id="@+id/tvMoodLine"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="✨ Можно выдохнуть и перезагрузиться"
-        android:textColor="#CBD5E1"
-        android:textSize="11sp" />
+        android:layout_marginTop="10dp"
+        android:textColor="#94A3B8"
+        android:textSize="12sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="10dp"
+        android:background="#1AFFFFFF" />
 
     <TextView
         android:id="@+id/tvDaySchedule"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="5dp"
-        android:layout_weight="1"
-        android:ellipsize="end"
-        android:maxLines="2"
-        android:text="Расписание на этот день не задано"
-        android:textColor="#94A3B8"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:lineSpacingExtra="3dp"
+        android:textColor="#E2E8F0"
         android:textSize="12sp" />
 
     <TextView
         android:id="@+id/tvUpdatedAt"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:text="обн. --:-- • день: сменить"
+        android:layout_marginTop="10dp"
         android:textColor="#64748B"
-        android:textSize="10sp" />
+        android:textSize="11sp" />
 
 </LinearLayout>

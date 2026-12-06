@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.widget.RemoteViews
 import java.util.Calendar
@@ -134,6 +135,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                         "${activeLesson.number}. ${activeLesson.title} (${formatTime(activeLesson.startMinutes)}–${formatTime(activeLesson.endMinutes)})"
                     )
                     views.setProgressBar(R.id.pbLessonProgress, 100, progress, false)
+                    views.setInt(
+                        R.id.pbLessonProgress,
+                        "setProgressTintList",
+                        ColorStateList.valueOf(accentColor)
+                    )
                     views.setTextViewText(R.id.tvMoodLine, getActiveMood(activeLesson.number, leftMin))
                 }
                 nextLesson != null -> {
@@ -150,6 +156,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                         "Следующий: ${nextLesson.title} (${formatTime(nextLesson.startMinutes)})"
                     )
                     views.setProgressBar(R.id.pbLessonProgress, 100, progress, false)
+                    views.setInt(
+                        R.id.pbLessonProgress,
+                        "setProgressTintList",
+                        ColorStateList.valueOf(accentColor)
+                    )
                     views.setTextViewText(R.id.tvMoodLine, getBreakMood(previousLesson == null, untilMin, nowMinutes))
                 }
                 else -> {
@@ -173,6 +184,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                         }
                     )
                     views.setProgressBar(R.id.pbLessonProgress, 100, 0, false)
+                    views.setInt(
+                        R.id.pbLessonProgress,
+                        "setProgressTintList",
+                        ColorStateList.valueOf(freeColor)
+                    )
                     views.setTextViewText(
                         R.id.tvMoodLine,
                         getFreeMood(isToday, targetDayOfWeek, lessons.isEmpty(), nowMinutes)

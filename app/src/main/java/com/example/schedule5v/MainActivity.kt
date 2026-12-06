@@ -3,6 +3,7 @@ package com.example.schedule5v
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -23,7 +24,8 @@ class MainActivity : Activity() {
         val endMinutes: Int
     )
 
-    private val departureMinutes = 7 * 60 + 40 // 07:40
+    private val departureMinutes = ScheduleWidgetProvider.DEPARTURE_MINUTES // 07:40
+    private val keyDepartureEnabled = "departure_0740_enabled"
 
     private val lessons = listOf(
         LessonItem(1, "Разговоры о важном", 8 * 60 + 15, 8 * 60 + 55),
@@ -39,6 +41,13 @@ class MainActivity : Activity() {
 
         requestNotificationPermissionIfNeeded()
         ScheduleNotifier.ensureChannel(this)
+
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        var departureEnabled = prefs.getBoolean(keyDepartureEnabled, true)
+        var widgetMode = prefs.getString(
+            ScheduleWidgetProvider.KEY_WIDGET_MODE,
+            ScheduleWidgetProvider.MODE_SCHEDULE
+        ) ?: ScheduleWidgetProvider.MODE_SCHEDULE
 
         val now = Calendar.getInstance()
         val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
@@ -59,21 +68,63 @@ class MainActivity : Activity() {
         }
 
         val subtitleView = TextView(this).apply {
-            text = buildStatusSummary(currentMinutes)
+            text = buildStatusSummary(currentMinutes, departureEnabled, widgetMode)
             setTextColor(Color.parseColor("#38BDF8"))
             textSize = 15f
             setPadding(0, 12, 0, 24)
+        }
+
+        val switchModeButton = Button(this).apply {
+            text = formatModeButtonText(widgetMode)
+            setTextColor(Color.parseColor("#070B12"))
+            setBackgroundColor(Color.parseColor("#38BDF8"))
+            gravity = Gravity.CENTER
+            setPadding(32, 24, 32, 24)
+            setOnClickListener {
+                widgetMode = if (widgetMode == ScheduleWidgetProvider.MODE_SCHEDULE) {
+                    ScheduleWidgetProvider.MODE_DEPARTURE
+                } else {
+                    ScheduleWidgetProvider.MODE_SCHEDULE
+                }
+                prefs.edit().putString(ScheduleWidgetProvider.KEY_WIDGET_MODE, widgetMode).apply()
+                text = formatModeButtonText(widgetMode)
+                subtitleView.text = buildStatusSummary(currentMinutes, departureEnabled, widgetMode)
+                refreshAllWidgets()
+            }
+        }
+
+        val toggleDepartureButton = Button(this).apply {
+            text = formatDepartureToggleText(departureEnabled)
+            setTextColor(Color.parseColor("#F8FAFC"))
+            setBackgroundColor(Color.parseColor("#1E293B"))
+            gravity = Gravity.CENTER
+            setPadding(32, 22, 32, 22)
+            setOnClickListener {
+                departureEnabled = !departureEnabled
+                prefs.edit().putBoolean(keyDepartureEnabled, departureEnabled).apply()
+                text = formatDepartureToggleText(departureEnabled)
+                subtitleView.text = buildStatusSummary(currentMinutes, departureEnabled, widgetMode)
+            }
+        }
+
+        val modeParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            bottomMargin = 12
         }
 
         val sectionTitle = TextView(this).apply {
             text = "Уроки на день"
             setTextColor(Color.parseColor("#94A3B8"))
             textSize = 14f
-            setPadding(0, 0, 0, 12)
+            setPadding(0, 20, 0, 12)
         }
 
         root.addView(titleView)
         root.addView(subtitleView)
+        root.addView(switchModeButton, modeParams)
+        root.addView(toggleDepartureButton)
         root.addView(sectionTitle)
 
         for (lesson in lessons) {
@@ -122,13 +173,19 @@ class MainActivity : Activity() {
             setPadding(32, 24, 32, 24)
             setOnClickListener {
                 refreshAllWidgets()
-                text = "Виджет обновлён ✓"
+                val updatedAt = Calendar.getInstance()
+                val stamp = String.format(
+                    "%02d:%02d",
+                    updatedAt.get(Calendar.HOUR_OF_DAY),
+                    updatedAt.get(Calendar.MINUTE)
+                )
+                text = "Виджет обновлён в $stamp ✓"
             }
         }
 
         val testNotifButton = Button(this).apply {
             text = "Проверить уведомление (выход 07:40)"
-            setTextColor(Color.parseColor("#0F172A"))
+            setTextColor(Color.parseColor("#070B12"))
             setBackgroundColor(Color.parseColor("#38BDF8"))
             gravity = Gravity.CENTER
             setPadding(32, 24, 32, 24)
@@ -162,28 +219,40 @@ class MainActivity : Activity() {
         refreshAllWidgets()
     }
 
-    private fun buildStatusSummary(nowMinutes: Int): String {
+    private fun formatModeButtonText(mode: String): String {
+        return if (mode == ScheduleWidgetProvider.MODE_SCHEDULE) {
+            "Виджет: Расписание → Сменить на Выход 07:40"
+        } else {
+            "Виджет: Выход 07:40 → Сменить на Расписание"
+        }
+    }
+
+    private fun formatDepartureToggleText(enabled: Boolean): String {
+        return if (enabled) {
+            "Напоминание о выходе в 07:40: ВКЛ"
+        } else {
+            "Напоминание о выходе в 07:40: ВЫКЛ"
+        }
+    }
+
+    private fun buildStatusSummary(nowMinutes: Int, departureEnabled: Boolean, mode: String): String {
+        val modeLabel = if (mode == ScheduleWidgetProvider.MODE_DEPARTURE) "режим «Выход 07:40»" else "режим «Расписание»"
+        val departureNote = if (departureEnabled) "сигнал 07:40 вкл" else "сигнал 07:40 выкл"
         if (nowMinutes < departureMinutes) {
             val diff = departureMinutes - nowMinutes
-            return "Выход в 07:40 • осталось $diff мин"
+            return "Выход в 07:40 • осталось $diff мин ($modeLabel, $departureNote)"
         }
         val active = lessons.firstOrNull { nowMinutes in it.startMinutes..it.endMinutes }
         if (active != null) {
             val left = active.endMinutes - nowMinutes
-            return "Идёт ${active.number} урок: ${active.subject} • до звонка $left мин"
+            return "Идёт ${active.number} урок: ${active.subject} • до звонка $left мин ($modeLabel)"
         }
         val next = lessons.firstOrNull { nowMinutes < it.startMinutes }
         if (next != null) {
             val wait = next.startMinutes - nowMinutes
-            return "Перемена • до ${next.subject} ($wait мин)"
+            return "Перемена • до ${next.subject} ($wait мин, $modeLabel)"
         }
-        return "Уроки на сегодня завершены • выход завтра в 07:40"
-    }
-
-    private fun formatMinutes(totalMinutes: Int): String {
-        val h = totalMinutes / 60
-        val m = totalMinutes % 60
-        return String.format("%02d:%02d", h, m)
+        return "Уроки завершены • $modeLabel, $departureNote"
     }
 
     private fun requestNotificationPermissionIfNeeded() {

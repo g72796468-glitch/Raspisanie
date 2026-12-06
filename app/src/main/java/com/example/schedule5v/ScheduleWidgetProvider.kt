@@ -22,6 +22,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
     companion object {
         const val PREFS_NAME = "schedule_5v_prefs"
         const val KEY_WIDGET_MODE = "widget_mode"
+        const val KEY_SELECTED_DAY = "selected_day" // 0 = сегодня, 1..5 = Пн..Пт
         const val MODE_SCHEDULE = "schedule"
         const val MODE_DEPARTURE = "departure"
         const val DEPARTURE_MINUTES = 7 * 60 + 40 // 07:40

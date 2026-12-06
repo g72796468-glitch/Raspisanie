@@ -135,7 +135,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                         "${activeLesson.number}. ${activeLesson.title} (${formatTime(activeLesson.startMinutes)}–${formatTime(activeLesson.endMinutes)})"
                     )
                     views.setProgressBar(R.id.pbLessonProgress, 100, progress, false)
-                    views.setInt(
+                    views.setColorStateList(
                         R.id.pbLessonProgress,
                         "setProgressTintList",
                         ColorStateList.valueOf(accentColor)
@@ -156,7 +156,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                         "Следующий: ${nextLesson.title} (${formatTime(nextLesson.startMinutes)})"
                     )
                     views.setProgressBar(R.id.pbLessonProgress, 100, progress, false)
-                    views.setInt(
+                    views.setColorStateList(
                         R.id.pbLessonProgress,
                         "setProgressTintList",
                         ColorStateList.valueOf(accentColor)
@@ -184,7 +184,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                         }
                     )
                     views.setProgressBar(R.id.pbLessonProgress, 100, 0, false)
-                    views.setInt(
+                    views.setColorStateList(
                         R.id.pbLessonProgress,
                         "setProgressTintList",
                         ColorStateList.valueOf(freeColor)

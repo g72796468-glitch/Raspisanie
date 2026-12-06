@@ -32,7 +32,9 @@ class MainActivity : Activity() {
         2 to "Вторник",
         3 to "Среда",
         4 to "Четверг",
-        5 to "Пятница"
+        5 to "Пятница",
+        6 to "Суббота",
+        7 to "Воскресенье"
     )
 
     private val scheduleByDay: Map<Int, List<LessonItem>> = mapOf(
@@ -42,7 +44,8 @@ class MainActivity : Activity() {
             LessonItem(3, "Русский язык", 10 * 60, 10 * 60 + 40),
             LessonItem(4, "Литература", 10 * 60 + 55, 11 * 60 + 35),
             LessonItem(5, "Английский язык", 11 * 60 + 50, 12 * 60 + 30),
-            LessonItem(6, "Физкультура", 12 * 60 + 40, 13 * 60 + 20)
+            LessonItem(6, "Физкультура", 12 * 60 + 40, 13 * 60 + 20),
+            LessonItem(7, "Технология", 13 * 60 + 30, 14 * 60 + 10)
         ),
         2 to listOf(
             LessonItem(1, "Математика", 8 * 60 + 15, 8 * 60 + 55),
@@ -72,7 +75,9 @@ class MainActivity : Activity() {
             LessonItem(3, "Английский язык", 10 * 60, 10 * 60 + 40),
             LessonItem(4, "Физкультура", 10 * 60 + 55, 11 * 60 + 35),
             LessonItem(5, "Классный час 5В", 11 * 60 + 50, 12 * 60 + 30)
-        )
+        ),
+        6 to emptyList(),
+        7 to emptyList()
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,7 +98,7 @@ class MainActivity : Activity() {
         val todayCode = mapCalendarDayToSchoolDay(now.get(Calendar.DAY_OF_WEEK))
 
         var selectedDayCode = prefs.getInt(ScheduleWidgetProvider.KEY_SELECTED_DAY, 0)
-        if (selectedDayCode == 0) {
+        if (selectedDayCode !in 1..7) {
             selectedDayCode = todayCode
         }
 
@@ -148,15 +153,16 @@ class MainActivity : Activity() {
         toggleDepartureButton.setPadding(32, 20, 32, 20)
 
         fun renderAll() {
-            val activeDay = if (selectedDayCode in 1..5) selectedDayCode else todayCode
+            val activeDay = if (selectedDayCode in 1..7) selectedDayCode else todayCode
             val dayName = dayNames[activeDay] ?: "Понедельник"
             val isToday = activeDay == todayCode
-            val dayLessons = scheduleByDay[activeDay] ?: scheduleByDay[1].orEmpty()
+            val isWeekend = activeDay == 6 || activeDay == 7
+            val dayLessons = scheduleByDay[activeDay].orEmpty()
 
             dayLabelView.text = if (isToday) {
                 "День: $dayName (Сегодня)"
             } else {
-                "День: $dayName (Просмотр другого дня)"
+                "День: $dayName"
             }
             cycleDayButton.text = "Сменить день (сейчас: $dayName)"
             switchModeButton.text = formatModeButtonText(widgetMode)
@@ -167,10 +173,35 @@ class MainActivity : Activity() {
                 widgetMode,
                 dayName,
                 isToday,
+                isWeekend,
                 dayLessons
             )
 
             lessonsContainer.removeAllViews()
+
+            if (isWeekend) {
+                val weekendCard = LinearLayout(this)
+                weekendCard.orientation = LinearLayout.VERTICAL
+                weekendCard.setPadding(28, 24, 28, 24)
+                weekendCard.setBackgroundColor(Color.parseColor("#111827"))
+
+                val weekendTitle = TextView(this)
+                weekendTitle.text = "Выходной день • Уроков нет"
+                weekendTitle.setTextColor(Color.parseColor("#7DD3FC"))
+                weekendTitle.textSize = 16f
+
+                val weekendSub = TextView(this)
+                weekendSub.text = "Нажми «Сменить день» или тапни по дню на виджете, чтобы перейти к Пн–Пт."
+                weekendSub.setTextColor(Color.parseColor("#94A3B8"))
+                weekendSub.textSize = 13f
+                weekendSub.setPadding(0, 6, 0, 0)
+
+                weekendCard.addView(weekendTitle)
+                weekendCard.addView(weekendSub)
+                lessonsContainer.addView(weekendCard)
+                return
+            }
+
             for (lesson in dayLessons) {
                 val isActiveNow = isToday && currentMinutes in lesson.startMinutes..lesson.endMinutes
                 val rowBg = if (isActiveNow) "#172554" else "#111827"
@@ -208,7 +239,7 @@ class MainActivity : Activity() {
         }
 
         cycleDayButton.setOnClickListener {
-            selectedDayCode = if (selectedDayCode >= 5) 1 else selectedDayCode + 1
+            selectedDayCode = if (selectedDayCode >= 7) 1 else selectedDayCode + 1
             prefs.edit().putInt(ScheduleWidgetProvider.KEY_SELECTED_DAY, selectedDayCode).apply()
             renderAll()
             refreshAllWidgets()
@@ -317,6 +348,8 @@ class MainActivity : Activity() {
             Calendar.WEDNESDAY -> 3
             Calendar.THURSDAY -> 4
             Calendar.FRIDAY -> 5
+            Calendar.SATURDAY -> 6
+            Calendar.SUNDAY -> 7
             else -> 1
         }
     }
@@ -349,6 +382,7 @@ class MainActivity : Activity() {
         mode: String,
         dayName: String,
         isToday: Boolean,
+        isWeekend: Boolean,
         dayLessons: List<LessonItem>
     ): String {
         val modeLabel = if (mode == ScheduleWidgetProvider.MODE_DEPARTURE) {
@@ -358,6 +392,9 @@ class MainActivity : Activity() {
         }
         val departureNote = if (departureEnabled) "сигнал 07:40 вкл" else "сигнал 07:40 выкл"
 
+        if (isWeekend) {
+            return "$dayName • выходной • $modeLabel"
+        }
         if (!isToday) {
             return "$dayName • уроков: ${dayLessons.size} • $modeLabel"
         }

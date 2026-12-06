@@ -39,44 +39,44 @@ class MainActivity : Activity() {
 
     private val scheduleByDay: Map<Int, List<LessonItem>> = mapOf(
         1 to listOf(
-            LessonItem(1, "Разговоры о важном", 8 * 60 + 15, 8 * 60 + 55),
-            LessonItem(2, "Математика", 9 * 60 + 5, 9 * 60 + 45),
-            LessonItem(3, "Русский язык", 10 * 60, 10 * 60 + 40),
-            LessonItem(4, "Литература", 10 * 60 + 55, 11 * 60 + 35),
-            LessonItem(5, "Английский язык", 11 * 60 + 50, 12 * 60 + 30),
-            LessonItem(6, "Физкультура", 12 * 60 + 40, 13 * 60 + 20),
-            LessonItem(7, "Технология", 13 * 60 + 30, 14 * 60 + 10)
+            LessonItem(1, "рус.яз (41)", 8 * 60, 8 * 60 + 40),
+            LessonItem(2, "классный час", 8 * 60 + 50, 9 * 60 + 30),
+            LessonItem(3, "история (79)", 9 * 60 + 45, 10 * 60 + 25),
+            LessonItem(4, "литература (41)", 10 * 60 + 40, 11 * 60 + 20),
+            LessonItem(5, "ИЗО (75)", 11 * 60 + 35, 12 * 60 + 15),
+            LessonItem(6, "физ-ра (18)", 12 * 60 + 25, 13 * 60 + 5),
+            LessonItem(7, "биология (50)", 13 * 60 + 15, 13 * 60 + 55)
         ),
         2 to listOf(
-            LessonItem(1, "Математика", 8 * 60 + 15, 8 * 60 + 55),
-            LessonItem(2, "Окружающий мир", 9 * 60 + 5, 9 * 60 + 45),
-            LessonItem(3, "Русский язык", 10 * 60, 10 * 60 + 40),
-            LessonItem(4, "ИЗО", 10 * 60 + 55, 11 * 60 + 35),
-            LessonItem(5, "Технология", 11 * 60 + 50, 12 * 60 + 30),
-            LessonItem(6, "Физкультура", 12 * 60 + 40, 13 * 60 + 20)
+            LessonItem(1, "рус.яз (41)", 8 * 60, 8 * 60 + 40),
+            LessonItem(2, "история (79)", 8 * 60 + 50, 9 * 60 + 30),
+            LessonItem(3, "рус.яз (41)", 9 * 60 + 45, 10 * 60 + 25),
+            LessonItem(4, "анг.яз (63,28)", 10 * 60 + 40, 11 * 60 + 20),
+            LessonItem(5, "инф.тех (74)", 11 * 60 + 35, 12 * 60 + 15),
+            LessonItem(6, "математика (49)", 12 * 60 + 25, 13 * 60 + 5)
         ),
         3 to listOf(
-            LessonItem(1, "Русский язык", 8 * 60 + 15, 8 * 60 + 55),
-            LessonItem(2, "Математика", 9 * 60 + 5, 9 * 60 + 45),
-            LessonItem(3, "Литература", 10 * 60, 10 * 60 + 40),
-            LessonItem(4, "Английский язык", 10 * 60 + 55, 11 * 60 + 35),
-            LessonItem(5, "Музыка", 11 * 60 + 50, 12 * 60 + 30),
-            LessonItem(6, "Физкультура", 12 * 60 + 40, 13 * 60 + 20)
+            LessonItem(1, "математика (49)", 8 * 60, 8 * 60 + 40),
+            LessonItem(2, "география (51)", 8 * 60 + 50, 9 * 60 + 30),
+            LessonItem(3, "труд(тех) (56,27)", 9 * 60 + 45, 10 * 60 + 25),
+            LessonItem(4, "труд(тех) (56,27)", 10 * 60 + 40, 11 * 60 + 20),
+            LessonItem(5, "история (79)", 11 * 60 + 35, 12 * 60 + 15),
+            LessonItem(6, "литература (41)", 12 * 60 + 25, 13 * 60 + 5)
         ),
         4 to listOf(
-            LessonItem(1, "Математика", 8 * 60 + 15, 8 * 60 + 55),
-            LessonItem(2, "Русский язык", 9 * 60 + 5, 9 * 60 + 45),
-            LessonItem(3, "Окружающий мир", 10 * 60, 10 * 60 + 40),
-            LessonItem(4, "Информатика (5В)", 10 * 60 + 55, 11 * 60 + 35),
-            LessonItem(5, "Литература", 11 * 60 + 50, 12 * 60 + 30)
+            LessonItem(1, "литература (41)", 8 * 60, 8 * 60 + 40),
+            LessonItem(2, "анг.яз (63,28)", 8 * 60 + 50, 9 * 60 + 30),
+            LessonItem(3, "рус.яз (41)", 9 * 60 + 45, 10 * 60 + 25),
+            LessonItem(4, "музыка (22)", 10 * 60 + 40, 11 * 60 + 20),
+            LessonItem(5, "математика (49)", 11 * 60 + 35, 12 * 60 + 15)
         ),
         5 to listOf(
-            LessonItem(1, "Русский язык", 8 * 60 + 15, 8 * 60 + 55),
-            LessonItem(2, "Математика", 9 * 60 + 5, 9 * 60 + 45),
-            LessonItem(3, "Английский язык", 10 * 60, 10 * 60 + 40),
-            LessonItem(4, "Физкультура", 10 * 60 + 55, 11 * 60 + 35),
-            LessonItem(5, "Классный час 5В", 11 * 60 + 50, 12 * 60 + 30),
-            LessonItem(6, "Технология", 12 * 60 + 40, 13 * 60 + 20)
+            LessonItem(1, "наг.гео (75)", 8 * 60, 8 * 60 + 40),
+            LessonItem(2, "анг.яз (63,28)", 8 * 60 + 50, 9 * 60 + 30),
+            LessonItem(3, "математика (49)", 9 * 60 + 45, 10 * 60 + 25),
+            LessonItem(4, "математика (49)", 10 * 60 + 40, 11 * 60 + 20),
+            LessonItem(5, "рус.яз (41)", 11 * 60 + 35, 12 * 60 + 15),
+            LessonItem(6, "физ-ра (18)", 12 * 60 + 25, 13 * 60 + 5)
         ),
         6 to emptyList(),
         7 to emptyList()
@@ -223,7 +223,7 @@ class MainActivity : Activity() {
                 lessonTitle.textSize = 16f
 
                 val lessonTime = TextView(this)
-                lessonTime.text = "$startStr — $endStr"
+                lessonTime.text = "$startStr —$endStr"
                 lessonTime.setTextColor(Color.parseColor("#94A3B8"))
                 lessonTime.textSize = 13f
                 lessonTime.setPadding(0, 4, 0, 0)
@@ -399,11 +399,11 @@ class MainActivity : Activity() {
             return "$dayName • выходной • $modeLabel"
         }
         if (!isToday) {
-            return "$dayName • уроков: ${dayLessons.size} • $modeLabel"
+            return "$dayName • уроков: ${dayLessons.size} •$modeLabel"
         }
         if (nowMinutes < departureMinutes) {
             val diff = departureMinutes - nowMinutes
-            return "Выход в 07:40 • осталось $diff мин ($modeLabel, $departureNote)"
+            return "Выход в 07:40 • осталось $diff мин ($modeLabel,$departureNote)"
         }
         val active = dayLessons.firstOrNull { nowMinutes in it.startMinutes..it.endMinutes }
         if (active != null) {
@@ -415,7 +415,7 @@ class MainActivity : Activity() {
             val wait = next.startMinutes - nowMinutes
             return "Перемена • до ${next.subject} ($wait мин, $modeLabel)"
         }
-        return "Уроки завершены • $modeLabel, $departureNote"
+        return "Уроки завершены • $modeLabel,$departureNote"
     }
 
     private fun requestNotificationPermissionIfNeeded() {

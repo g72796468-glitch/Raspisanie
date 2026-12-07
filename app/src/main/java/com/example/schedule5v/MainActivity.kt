@@ -3,210 +3,220 @@ package com.example.schedule5v
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.view.View
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
+import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import java.util.Calendar
 
 class MainActivity : Activity() {
 
-    private var selectedDay: Int = 1
-    private var selectedLessonNumber: Int = 1
+    private var selectedDayOfWeek: Int = Calendar.MONDAY
+    private lateinit var listContainer: LinearLayout
+    private lateinit var dayButtonsContainer: LinearLayout
+
+    private val daysOrder = listOf(
+        Calendar.MONDAY,
+        Calendar.TUESDAY,
+        Calendar.WEDNESDAY,
+        Calendar.THURSDAY,
+        Calendar.FRIDAY
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val actContext: Context = this@MainActivity
+        val todayDow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+        selectedDayOfWeek = if (todayDow in daysOrder) todayDow else Calendar.MONDAY
 
-        val scroll = ScrollView(actContext).apply {
-            setBackgroundColor(Color.parseColor("#08090D"))
-            setPadding(40, 48, 40, 48)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#07080C"))
+            setPadding(dp(16), dp(24), dp(16), dp(24))
         }
 
-        val root = LinearLayout(actContext).apply {
+        val headerCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassCardDrawable(Color.parseColor("#E612141A"), Color.parseColor("#2EFFFFFF"), 24f)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+
+        val titleTv = TextView(this).apply {
+            text = "✦ Schedule 5V"
+            setTextColor(Color.parseColor("#F8FAFC"))
+            textSize = 22f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+
+        val subtitleTv = TextView(this).apply {
+            text = "iOS 27 Dark Glass · Расписание и домашние задания"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 13f
+            setPadding(0, dp(4), 0, 0)
+        }
+
+        headerCard.addView(titleTv)
+        headerCard.addView(subtitleTv)
+        root.addView(headerCard)
+
+        dayButtonsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, dp(10))
+        }
+        root.addView(dayButtonsContainer)
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        }
+
+        listContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        scroll.addView(root)
-        setContentView(scroll)
+        scroll.addView(listContainer)
+        root.addView(scroll)
 
-        fun titleView(text: String) = TextView(actContext).apply {
-            this.text = text
-            setTextColor(Color.WHITE)
-            textSize = 18f
-            setPadding(0, 24, 0, 12)
-        }
-
-        fun labelView(text: String) = TextView(actContext).apply {
-            this.text = text
-            setTextColor(Color.parseColor("#CBD5E1"))
-            textSize = 14f
-            setPadding(0, 8, 0, 6)
-        }
-
-        root.addView(TextView(actContext).apply {
-            text = "Расписание 5В • Настройки"
-            setTextColor(Color.WHITE)
-            textSize = 22f
-        })
-
-        // --- Блок времени выхода ---
-        root.addView(titleView("Время выхода"))
-
-        val currentDeparture = ScheduleWidgetProvider.getDepartureMinutes(actContext)
-        val currentHour = currentDeparture / 60
-        val currentMinute = currentDeparture % 60
-
-        val timeRow = LinearLayout(actContext).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-
-        val hours = (0..23).map { it.toString().padStart(2, '0') }
-        val minutes = (0..59).map { it.toString().padStart(2, '0') }
-
-        val spHour = Spinner(actContext).apply {
-            adapter = ArrayAdapter(actContext, android.R.layout.simple_spinner_dropdown_item, hours)
-            setSelection(currentHour)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-
-        val spMinute = Spinner(actContext).apply {
-            adapter = ArrayAdapter(actContext, android.R.layout.simple_spinner_dropdown_item, minutes)
-            setSelection(currentMinute)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-
-        timeRow.addView(spHour)
-        timeRow.addView(spMinute)
-        root.addView(timeRow)
-
-        val btnSaveDeparture = Button(actContext).apply {
-            text = "Сохранить время выхода"
+        val syncBtn = Button(this).apply {
+            text = "↻ Обновить виджет на рабочем столе"
+            setTextColor(Color.parseColor("#F8FAFC"))
+            background = glassCardDrawable(Color.parseColor("#CC1D4ED8"), Color.parseColor("#4493C5FD"), 18f)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
             setOnClickListener {
-                val h = spHour.selectedItemPosition
-                val m = spMinute.selectedItemPosition
-                ScheduleWidgetProvider.setDepartureMinutes(actContext, h * 60 + m)
-                Toast.makeText(
-                    actContext,
-                    "Выход обновлён: ${ScheduleWidgetProvider.formatTime(h * 60 + m)}",
-                    Toast.LENGTH_SHORT
-                ).show()
+                ScheduleWidgetProvider.refreshAll(this@MainActivity)
+                Toast.makeText(this@MainActivity, "Виджет обновлён", Toast.LENGTH_SHORT).show()
             }
         }
-        root.addView(btnSaveDeparture)
+        root.addView(syncBtn)
 
-        // --- Блок ДЗ ---
-        root.addView(titleView("Домашнее задание для виджета"))
-        root.addView(labelView("День недели"))
+        setContentView(root)
+        renderDayTabs()
+        renderLessonsForSelectedDay()
+    }
 
-        val dayItems = (1..5).map { ScheduleWidgetProvider.getDayName(it) }
-        val spDay = Spinner(actContext).apply {
-            adapter = ArrayAdapter(actContext, android.R.layout.simple_spinner_dropdown_item, dayItems)
-        }
-        root.addView(spDay)
-
-        root.addView(labelView("Урок"))
-        val spLesson = Spinner(actContext)
-        root.addView(spLesson)
-
-        val etHomework = EditText(actContext).apply {
-            hint = "Например: § 21, вопросы 1–4 или стр. 45 упр. 12"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#64748B"))
-            minLines = 2
-        }
-        root.addView(etHomework)
-
-        fun reloadLessonsForDay(dayIndexZeroBased: Int) {
-            selectedDay = dayIndexZeroBased + 1
-            val dayLessons = ScheduleWidgetProvider.lessonsByDay[selectedDay].orEmpty()
-            val lessonLabels = if (dayLessons.isEmpty()) {
-                listOf("Нет уроков")
-            } else {
-                dayLessons.map { "${it.number}. ${it.subject}" }
-            }
-            spLesson.adapter = ArrayAdapter(
-                actContext,
-                android.R.layout.simple_spinner_dropdown_item,
-                lessonLabels
-            )
-            if (dayLessons.isNotEmpty()) {
-                selectedLessonNumber = dayLessons.first().number
-                etHomework.setText(ScheduleWidgetProvider.getHomework(actContext, selectedDay, selectedLessonNumber))
-            } else {
-                etHomework.setText("")
-            }
-        }
-
-        spDay.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                reloadLessonsForDay(position)
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-        }
-
-        spLesson.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                val dayLessons = ScheduleWidgetProvider.lessonsByDay[selectedDay].orEmpty()
-                if (position in dayLessons.indices) {
-                    selectedLessonNumber = dayLessons[position].number
-                    etHomework.setText(
-                        ScheduleWidgetProvider.getHomework(actContext, selectedDay, selectedLessonNumber)
-                    )
+    private fun renderDayTabs() {
+        dayButtonsContainer.removeAllViews()
+        for (dow in daysOrder) {
+            val isSelected = dow == selectedDayOfWeek
+            val tab = TextView(this).apply {
+                text = ScheduleWidgetProvider.dayShortName(dow)
+                gravity = Gravity.CENTER
+                textSize = 13f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(if (isSelected) Color.parseColor("#F8FAFC") else Color.parseColor("#94A3B8"))
+                background = if (isSelected) {
+                    glassCardDrawable(Color.parseColor("#D91E3A8A"), Color.parseColor("#5593C5FD"), 14f)
+                } else {
+                    glassCardDrawable(Color.parseColor("#B311131A"), Color.parseColor("#1EFFFFFF"), 14f)
+                }
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(3)
+                    marginEnd = dp(3)
+                }
+                setOnClickListener {
+                    selectedDayOfWeek = dow
+                    renderDayTabs()
+                    renderLessonsForSelectedDay()
                 }
             }
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            dayButtonsContainer.addView(tab)
         }
+    }
 
-        val hwButtonsRow = LinearLayout(actContext).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
+    private fun renderLessonsForSelectedDay() {
+        listContainer.removeAllViews()
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        val lessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(selectedDayOfWeek)
 
-        val btnSaveHomework = Button(actContext).apply {
-            text = "Сохранить ДЗ"
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener {
-                val dayLessons = ScheduleWidgetProvider.lessonsByDay[selectedDay].orEmpty()
-                if (dayLessons.isNotEmpty()) {
-                    ScheduleWidgetProvider.setHomework(
-                        actContext,
-                        selectedDay,
-                        selectedLessonNumber,
-                        etHomework.text.toString()
-                    )
-                    Toast.makeText(actContext, "ДЗ сохранено и отправлено в виджет", Toast.LENGTH_SHORT).show()
+        for (lesson in lessons) {
+            val em = ScheduleWidgetProvider.subjectEmoji(lesson.subject)
+            val key = "${ScheduleWidgetProvider.KEY_HW_PREFIX}${selectedDayOfWeek}_${lesson.number}"
+            val savedHw = prefs.getString(key, "").orEmpty()
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = glassCardDrawable(Color.parseColor("#CC111319"), Color.parseColor("#24FFFFFF"), 20f)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(10) }
+            }
+
+            val topRow = TextView(this).apply {
+                val roomPart = if (lesson.roomOrNote.isNotBlank()) " · ${lesson.roomOrNote}" else ""
+                text = "${lesson.number}. $em ${lesson.subject}$roomPart"
+                setTextColor(Color.parseColor("#F8FAFC"))
+                textSize = 15f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+
+            val timeRow = TextView(this).apply {
+                text = "🕒 ${lesson.timeLabel}"
+                setTextColor(Color.parseColor("#94A3B8"))
+                textSize = 12f
+                setPadding(0, dp(2), 0, dp(8))
+            }
+
+            val hwInput = EditText(this).apply {
+                hint = "Домашнее задание..."
+                setText(savedHw)
+                setTextColor(Color.parseColor("#E2E8F0"))
+                setHintTextColor(Color.parseColor("#64748B"))
+                textSize = 13f
+                background = glassCardDrawable(Color.parseColor("#99090B10"), Color.parseColor("#1AFFFFFF"), 12f)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+            }
+
+            val saveBtn = Button(this).apply {
+                text = "Сохранить ДЗ"
+                setTextColor(Color.parseColor("#93C5FD"))
+                textSize = 12f
+                background = glassCardDrawable(Color.parseColor("#99172554"), Color.parseColor("#3360A5FA"), 12f)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+                setOnClickListener {
+                    prefs.edit().putString(key, hwInput.text.toString().trim()).apply()
+                    ScheduleWidgetProvider.refreshAll(this@MainActivity)
+                    Toast.makeText(this@MainActivity, "ДЗ сохранено для «${lesson.subject}»", Toast.LENGTH_SHORT).show()
                 }
             }
+
+            card.addView(topRow)
+            card.addView(timeRow)
+            card.addView(hwInput)
+            card.addView(saveBtn)
+            listContainer.addView(card)
         }
+    }
 
-        val btnClearHomework = Button(actContext).apply {
-            text = "Очистить ДЗ"
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener {
-                val dayLessons = ScheduleWidgetProvider.lessonsByDay[selectedDay].orEmpty()
-                if (dayLessons.isNotEmpty()) {
-                    etHomework.setText("")
-                    ScheduleWidgetProvider.setHomework(
-                        actContext,
-                        selectedDay,
-                        selectedLessonNumber,
-                        ""
-                    )
-                    Toast.makeText(actContext, "ДЗ очищено", Toast.LENGTH_SHORT).show()
-                }
-            }
+    private fun glassCardDrawable(fillColor: Int, strokeColor: Int, radiusDp: Float): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(fillColor)
+            setStroke(dp(1), strokeColor)
+            cornerRadius = dp(radiusDp).toFloat()
         }
+    }
 
-        hwButtonsRow.addView(btnSaveHomework)
-        hwButtonsRow.addView(btnClearHomework)
-        root.addView(hwButtonsRow)
-
-        reloadLessonsForDay(0)
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
     }
 }

@@ -135,6 +135,15 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             return "$flamePart · $moodPart"
         }
 
+        fun snowfallStatusLine(nowMin: Int, lessonsCount: Int): String {
+            return when {
+                lessonsCount == 0 -> "❄️ Снег кружит за окном · лёгкий снегопад"
+                nowMin < 8 * 60 -> "🌨️ Утренний иней и мягкий снег на стекле"
+                nowMin in (8 * 60)..(14 * 60 + 30) -> "❄️ Зимний снегопад · держим учебный ритм"
+                else -> "✨ Вечерний снег · время для тёплого отдыха"
+            }
+        }
+
         fun milestoneLine(
             dayOffset: Int,
             nowMin: Int,
@@ -278,6 +287,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             )
             views.setTextViewText(R.id.tvStatusBadge, if (showHw) "❄️ ДЗ" else "🌨️ УРОКИ")
             views.setTextViewText(R.id.tvWinterMood, winterMoodLine(nowMin, lessons.size, streak))
+            views.setTextViewText(R.id.tvSnowfallLine, snowfallStatusLine(nowMin, lessons.size))
 
             val activeLesson = if (dayOffset == 0) {
                 lessons.firstOrNull { nowMin in it.startMin..it.endMin }

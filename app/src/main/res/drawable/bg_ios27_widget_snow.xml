@@ -19,42 +19,42 @@
     <item android:right="34dp" android:top="16dp">
         <shape android:shape="oval">
             <size android:width="5dp" android:height="5dp" />
-            <solid:color="#99F0F9FF" />
+            <solid android:color="#99F0F9FF" />
         </shape>
     </item>
 
     <item android:left="42dp" android:top="68dp">
         <shape android:shape="oval">
             <size android:width="3dp" android:height="3dp" />
-            <solid:color="#66E0F2FE" />
+            <solid android:color="#66E0F2FE" />
         </shape>
     </item>
 
     <item android:right="22dp" android:top="84dp">
         <shape android:shape="oval">
             <size android:width="4dp" android:height="4dp" />
-            <solid:color="#77BAE6FD" />
+            <solid android:color="#77BAE6FD" />
         </shape>
     </item>
 
     <item android:left="110dp" android:top="126dp">
         <shape android:shape="oval">
             <size android:width="3dp" android:height="3dp" />
-            <solid:color="#55F0F9FF" />
+            <solid android:color="#55F0F9FF" />
         </shape>
     </item>
 
     <item android:right="56dp" android:bottom="26dp">
         <shape android:shape="oval">
             <size android:width="4dp" android:height="4dp" />
-            <solid:color="#77E0F2FE" />
+            <solid android:color="#77E0F2FE" />
         </shape>
     </item>
 
     <item android:left="26dp" android:bottom="16dp">
         <shape android:shape="oval">
             <size android:width="5dp" android:height="5dp" />
-            <solid:color="#66BAE6FD" />
+            <solid android:color="#66BAE6FD" />
         </shape>
     </item>
 </layer-list>

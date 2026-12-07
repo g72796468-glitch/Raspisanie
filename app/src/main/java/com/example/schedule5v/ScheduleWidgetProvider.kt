@@ -205,3 +205,125 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 } else {
                     "🚶 Выход из дома: 07:40 • уведомление ВЫКЛ"
                 }
+                val firstLessonInfo = if (firstLesson != null) {
+                    "1-й урок: ${firstLesson.subject} (${formatTime(firstLesson.startMinutes)})"
+                } else {
+                    "Сегодня уроков нет"
+                }
+                val moodLineText = "🎒 Рюкзак, сменка, ключ • $firstLessonInfo"
+
+                val progressValue = if (nowMinutes < DEPARTURE_MINUTES) {
+                    val startWindow = 6 * 60 + 30
+                    val total = (DEPARTURE_MINUTES - startWindow).coerceAtLeast(1)
+                    val elapsed = (nowMinutes - startWindow).coerceIn(0, total)
+                    (elapsed * 100) / total
+                } else {
+                    100
+                }
+
+                views.setTextViewText(R.id.tvHeaderDay, headerText)
+                views.setTextViewText(R.id.tvStatusBadge, badgeText)
+                views.setTextViewText(R.id.tvCurrentLesson, currentLessonText)
+                views.setProgressBar(R.id.pbLessonProgress, 100, progressValue, false)
+                views.setViewVisibility(R.id.tvDepartureLine, View.VISIBLE)
+                views.setTextViewText(R.id.tvDepartureLine, departureLineText)
+                views.setTextViewText(R.id.tvMoodLine, moodLineText)
+                views.setViewVisibility(R.id.tvDaySchedule, View.GONE)
+            } else {
+                val isBreak = !isWeekend && activeLesson == null && prevLesson != null && nextLesson != null
+                val headerText = "5В • $shortDay ↻"
+                val badgeText = when {
+                    isWeekend -> "ВЫХОДНОЙ"
+                    activeLesson != null -> "УРОК ${activeLesson.number}"
+                    isBreak -> "ПЕРЕМЕНА"
+                    nextLesson != null -> "ДО УРОКА"
+                    else -> "ЧИЛЛ"
+                }
+                val currentLessonText = when {
+                    isWeekend -> "Выходной день • уроков нет"
+                    activeLesson != null -> {
+                        val left = activeLesson.endMinutes - nowMinutes
+                        "Сейчас: ${activeLesson.number}. ${activeLesson.subject} • ещё $left мин"
+                    }
+                    isBreak -> {
+                        val leftBreak = nextLesson!!.startMinutes - nowMinutes
+                        "Перемена ($leftBreak мин) • далее: ${nextLesson.subject} в ${formatTime(nextLesson.startMinutes)}"
+                    }
+                    nextLesson != null -> {
+                        "Далее: ${nextLesson.number}. ${nextLesson.subject} в ${formatTime(nextLesson.startMinutes)}"
+                    }
+                    else -> "На сегодня уроки завершены"
+                }
+                val moodLineText = if (isWeekend) {
+                    "Тапни по дню сверху, чтобы открыть будни"
+                } else {
+                    "Уроков в дне: ${dayLessons.size} • тап по дню меняет день"
+                }
+                val scheduleText = if (isWeekend) {
+                    "Суббота и воскресенье — отдых от уроков."
+                } else {
+                    dayLessons.joinToString("\n") { lesson ->
+                        val mark = if (activeLesson?.number == lesson.number) "▶ " else ""
+                        "$mark${lesson.number}. ${lesson.subject} (${formatTime(lesson.startMinutes)}–${formatTime(lesson.endMinutes)})"
+                    }
+                }
+
+                val progressValue = when {
+                    activeLesson != null -> {
+                        val total = (activeLesson.endMinutes - activeLesson.startMinutes).coerceAtLeast(1)
+                        val elapsed = (nowMinutes - activeLesson.startMinutes).coerceIn(0, total)
+                        (elapsed * 100) / total
+                    }
+                    isBreak -> {
+                        val breakStart = prevLesson!!.endMinutes
+                        val breakEnd = nextLesson!!.startMinutes
+                        val total = (breakEnd - breakStart).coerceAtLeast(1)
+                        val elapsed = (nowMinutes - breakStart).coerceIn(0, total)
+                        (elapsed * 100) / total
+                    }
+                    else -> 0
+                }
+
+                views.setTextViewText(R.id.tvHeaderDay, headerText)
+                views.setTextViewText(R.id.tvStatusBadge, badgeText)
+                views.setTextViewText(R.id.tvCurrentLesson, currentLessonText)
+                views.setProgressBar(R.id.pbLessonProgress, 100, progressValue, false)
+                views.setViewVisibility(R.id.tvDepartureLine, View.GONE)
+                views.setTextViewText(R.id.tvMoodLine, moodLineText)
+                views.setViewVisibility(R.id.tvDaySchedule, View.VISIBLE)
+                views.setTextViewText(R.id.tvDaySchedule, scheduleText)
+            }
+
+            views.setTextViewText(R.id.tvUpdatedAt, "Обновлено в $updatedStamp")
+
+            val cycleDayIntent = Intent(context, WidgetActionActivity::class.java).apply {
+                putExtra(WidgetActionActivity.EXTRA_ACTION_MODE, WidgetActionActivity.MODE_CYCLE_DAY)
+            }
+            val cycleDayPending = PendingIntent.getActivity(
+                context,
+                appWidgetId * 10 + 1,
+                cycleDayIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.tvHeaderDay, cycleDayPending)
+
+            val openIntent = Intent(context, MainActivity::class.java)
+            val openPending = PendingIntent.getActivity(
+                context,
+                appWidgetId * 10 + 2,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.tvDaySchedule, openPending)
+            views.setOnClickPendingIntent(R.id.tvCurrentLesson, openPending)
+
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun formatTime(totalMinutes: Int): String {
+            val h = (totalMinutes / 60).toString().padStart(2, '0')
+            val m = (totalMinutes % 60).toString().padStart(2, '0')
+            return "$h:$m"
+        }
+    }
+}

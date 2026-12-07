@@ -237,6 +237,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val prevLesson = dayLessons.lastOrNull { it.endMinutes <= nowMinutes }
             val nextLesson = dayLessons.firstOrNull { nowMinutes < it.startMinutes }
             val firstLesson = dayLessons.firstOrNull()
+            val lastLesson = dayLessons.lastOrNull()
 
             val views = RemoteViews(context.packageName, R.layout.widget_schedule_5v)
 
@@ -244,11 +245,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 now.get(Calendar.MINUTE).toString().padStart(2, '0')
             }"
 
-            val daySuffix = if (isToday) " (Сегодня)" else ""
+            val daySuffix = if (isToday) " • Сегодня" else ""
 
             if (mode == MODE_DEPARTURE) {
                 val leftToDeparture = DEPARTURE_MINUTES - nowMinutes
-                val headerText = "5В • $fullDayName$daySuffix • ВЫХОД 07:40 ↻"
+                val headerText = "✦ 5В • $fullDayName$daySuffix • ВЫХОД 07:40 ↻"
                 val badgeText = when {
                     leftToDeparture > 0 -> "СТАРТ ЧЕРЕЗ $leftToDeparture МИН"
                     departureEnabled -> "СИГНАЛ 07:40 • ПОРА"
@@ -290,11 +291,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.tvDaySchedule, View.GONE)
             } else {
                 val isBreak = isToday && !isWeekend && activeLesson == null && prevLesson != null && nextLesson != null
-                val headerText = "5В • $fullDayName$daySuffix ↻"
+                val headerText = "✦ 5В • $fullDayName$daySuffix ↻"
                 val badgeText = when {
                     isWeekend -> "ЧИЛЛ-ДЕНЬ"
-                    !isToday -> "ДНЕЙ: ${dayLessons.size}"
-                    activeLesson != null -> "УРОК ${activeLesson.number}"
+                    !isToday -> "УРОКОВ: ${dayLessons.size}"
+                    activeLesson != null -> "УРОК ${activeLesson.number}/${dayLessons.size}"
                     isBreak -> "ПЕРЕМЕНА • ЧИЛЛ"
                     nextLesson != null -> "ЖДЁМ СТАРТ"
                     else -> "УРОКИ ВСЁ"
@@ -305,29 +306,34 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     activeLesson != null -> {
                         val left = activeLesson.endMinutes - nowMinutes
                         val finishNote = if (left <= 5) "финишная прямая ($left мин)" else "осталось $left мин"
-                        val nextHint = if (nextLesson != null) " • далее: ${nextLesson.subject}" else ""
-                        "Вайб урока ${activeLesson.number}: ${activeLesson.subject} • $finishNote$nextHint"
+                        "Вайб урока ${activeLesson.number}: ${activeLesson.subject} • $finishNote"
                     }
                     isBreak -> {
                         val leftBreak = nextLesson!!.startMinutes - nowMinutes
-                        "Перемена ($leftBreak мин) • чиллим до ${nextLesson.subject} (${formatTime(nextLesson.startMinutes)})"
+                        "Перемена ($leftBreak мин) • чиллим до ${formatTime(nextLesson.startMinutes)}"
                     }
                     nextLesson != null -> {
                         "Скоро старт: ${nextLesson.number}. ${nextLesson.subject} в ${formatTime(nextLesson.startMinutes)}"
                     }
                     else -> "Уроки всё • можно выдохнуть"
                 }
-                val moodLineText = if (isWeekend) {
-                    "Тапни по дню сверху, чтобы чекнуть будни"
-                } else {
-                    "Уроков: ${dayLessons.size} • тап по дню крутит дни"
+
+                val nextOrEndLine = when {
+                    isWeekend -> "🎒 Домашки нет, отдыхаем на полную"
+                    !isToday && lastLesson != null -> "🕒 Финиш дня: ${formatTime(lastLesson.endMinutes)} • тап по дню крутит дни"
+                    activeLesson != null && nextLesson != null -> "⏭ Далее: ${nextLesson.number}. ${nextLesson.subject} (${formatTime(nextLesson.startMinutes)})"
+                    activeLesson != null && lastLesson != null -> "🏁 Финал дня в ${formatTime(lastLesson.endMinutes)} (${(lastLesson.endMinutes - nowMinutes).coerceAtLeast(0)} мин)"
+                    isBreak && nextLesson != null -> "⏭ Следующий: ${nextLesson.number}. ${nextLesson.subject} в ${formatTime(nextLesson.startMinutes)}"
+                    nextLesson != null -> "🎒 Проверь рюкзак и сменку перед стартом"
+                    else -> "✨ День закрыт — свободный вечер"
                 }
+
                 val scheduleText = if (isWeekend) {
-                    "Суббота и воскресенье — чиллим без домашки."
+                    "Суббота и воскресенье — чиллим без уроков."
                 } else {
                     dayLessons.joinToString("\n") { lesson ->
-                        val mark = if (isToday && activeLesson?.number == lesson.number) "▶ " else ""
-                        "$mark${lesson.number}. ${lesson.subject} (${formatTime(lesson.startMinutes)}–${formatTime(lesson.endMinutes)})"
+                        val mark = if (isToday && activeLesson?.number == lesson.number) "▶ " else "  "
+                        "$mark${lesson.number}. ${lesson.subject}  •  ${formatTime(lesson.startMinutes)}–${formatTime(lesson.endMinutes)}"
                     }
                 }
 
@@ -353,12 +359,12 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.tvCurrentLesson, currentLessonText)
                 views.setProgressBar(R.id.pbLessonProgress, 100, progressValue, false)
                 views.setViewVisibility(R.id.tvDepartureLine, View.GONE)
-                views.setTextViewText(R.id.tvMoodLine, moodLineText)
+                views.setTextViewText(R.id.tvMoodLine, nextOrEndLine)
                 views.setViewVisibility(R.id.tvDaySchedule, View.VISIBLE)
                 views.setTextViewText(R.id.tvDaySchedule, scheduleText)
             }
 
-            views.setTextViewText(R.id.tvUpdatedAt, "Обновлено в $updatedStamp")
+            views.setTextViewText(R.id.tvUpdatedAt, "Обновлено в $updatedStamp • тап по бейджу меняет режим")
 
             val cycleDayIntent = Intent(context, ScheduleWidgetProvider::class.java).apply {
                 action = ACTION_CYCLE_DAY

@@ -1,8 +1,10 @@
 package com.example.schedule5v
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -13,6 +15,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Calendar
 
 class MainActivity : Activity() {
@@ -43,7 +47,11 @@ class MainActivity : Activity() {
 
         val headerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = glassCardDrawable(Color.parseColor("#E612141A"), Color.parseColor("#2EFFFFFF"), 24f)
+            background = glassCardDrawable(
+                fillColor = Color.parseColor("#E612141A"),
+                strokeColor = Color.parseColor("#2EFFFFFF"),
+                radiusDp = 24f
+            )
             setPadding(dp(18), dp(16), dp(18), dp(16))
         }
 
@@ -51,13 +59,13 @@ class MainActivity : Activity() {
             text = "✦ Schedule 5V"
             setTextColor(Color.parseColor("#F8FAFC"))
             textSize = 22f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTypeface(typeface, Typeface.BOLD)
         }
 
         val subtitleTv = TextView(this).apply {
-            text = "iOS 27 Dark Glass · Расписание и домашние задания"
+            text = "iOS 27 Dark Glass · Допиши «??» в конце ДЗ для ИИ-разбора"
             setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 13f
+            textSize = 12f
             setPadding(0, dp(4), 0, 0)
         }
 
@@ -89,7 +97,11 @@ class MainActivity : Activity() {
         val syncBtn = Button(this).apply {
             text = "↻ Обновить виджет на рабочем столе"
             setTextColor(Color.parseColor("#F8FAFC"))
-            background = glassCardDrawable(Color.parseColor("#CC1D4ED8"), Color.parseColor("#4493C5FD"), 18f)
+            background = glassCardDrawable(
+                fillColor = Color.parseColor("#CC1D4ED8"),
+                strokeColor = Color.parseColor("#4493C5FD"),
+                radiusDp = 18f
+            )
             setPadding(dp(16), dp(14), dp(16), dp(14))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -115,12 +127,20 @@ class MainActivity : Activity() {
                 text = ScheduleWidgetProvider.dayShortName(dow)
                 gravity = Gravity.CENTER
                 textSize = 13f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTypeface(typeface, Typeface.BOLD)
                 setTextColor(if (isSelected) Color.parseColor("#F8FAFC") else Color.parseColor("#94A3B8"))
                 background = if (isSelected) {
-                    glassCardDrawable(Color.parseColor("#D91E3A8A"), Color.parseColor("#5593C5FD"), 14f)
+                    glassCardDrawable(
+                        fillColor = Color.parseColor("#D91E3A8A"),
+                        strokeColor = Color.parseColor("#5593C5FD"),
+                        radiusDp = 14f
+                    )
                 } else {
-                    glassCardDrawable(Color.parseColor("#B311131A"), Color.parseColor("#1EFFFFFF"), 14f)
+                    glassCardDrawable(
+                        fillColor = Color.parseColor("#B311131A"),
+                        strokeColor = Color.parseColor("#1EFFFFFF"),
+                        radiusDp = 14f
+                    )
                 }
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -149,7 +169,11 @@ class MainActivity : Activity() {
 
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = glassCardDrawable(Color.parseColor("#CC111319"), Color.parseColor("#24FFFFFF"), 20f)
+                background = glassCardDrawable(
+                    fillColor = Color.parseColor("#CC111319"),
+                    strokeColor = Color.parseColor("#24FFFFFF"),
+                    radiusDp = 20f
+                )
                 setPadding(dp(14), dp(12), dp(14), dp(12))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -159,10 +183,10 @@ class MainActivity : Activity() {
 
             val topRow = TextView(this).apply {
                 val roomPart = if (lesson.roomOrNote.isNotBlank()) " · ${lesson.roomOrNote}" else ""
-                text = "${lesson.number}. $em ${lesson.subject}$roomPart"
+                text = "${lesson.number}.$em ${lesson.subject}$roomPart"
                 setTextColor(Color.parseColor("#F8FAFC"))
                 textSize = 15f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTypeface(typeface, Typeface.BOLD)
             }
 
             val timeRow = TextView(this).apply {
@@ -173,50 +197,128 @@ class MainActivity : Activity() {
             }
 
             val hwInput = EditText(this).apply {
-                hint = "Домашнее задание..."
+                hint = "ДЗ... (допиши ?? для ИИ-разбора)"
                 setText(savedHw)
                 setTextColor(Color.parseColor("#E2E8F0"))
                 setHintTextColor(Color.parseColor("#64748B"))
                 textSize = 13f
-                background = glassCardDrawable(Color.parseColor("#99090B10"), Color.parseColor("#1AFFFFFF"), 12f)
+                background = glassCardDrawable(
+                    fillColor = Color.parseColor("#99090B10"),
+                    strokeColor = Color.parseColor("#1AFFFFFF"),
+                    radiusDp = 12f
+                )
                 setPadding(dp(10), dp(8), dp(10), dp(8))
+            }
+
+            val buttonsRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
             }
 
             val saveBtn = Button(this).apply {
                 text = "Сохранить ДЗ"
                 setTextColor(Color.parseColor("#93C5FD"))
                 textSize = 12f
-                background = glassCardDrawable(Color.parseColor("#99172554"), Color.parseColor("#3360A5FA"), 12f)
+                background = glassCardDrawable(
+                    fillColor = Color.parseColor("#99172554"),
+                    strokeColor = Color.parseColor("#3360A5FA"),
+                    radiusDp = 12f
+                )
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener {
+                    val rawText = hwInput.text.toString().trim()
+                    prefs.edit().putString(key, rawText).apply()
+                    ScheduleWidgetProvider.refreshAll(this@MainActivity)
+                    Toast.makeText(this@MainActivity, "ДЗ сохранено для «${lesson.subject}»", Toast.LENGTH_SHORT).show()
+                    maybeTriggerSmartGdz(lesson, rawText)
+                }
+            }
+
+            val gdzBtn = Button(this).apply {
+                text = "⚡ ИИ-ГДЗ"
+                setTextColor(Color.parseColor("#A5F3FC"))
+                textSize = 12f
+                background = glassCardDrawable(
+                    fillColor = Color.parseColor("#990E293B"),
+                    strokeColor = Color.parseColor("#3322D3EE"),
+                    radiusDp = 12f
+                )
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(8) }
+                ).apply { marginStart = dp(8) }
                 setOnClickListener {
-                    prefs.edit().putString(key, hwInput.text.toString().trim()).apply()
-                    ScheduleWidgetProvider.refreshAll(this@MainActivity)
-                    Toast.makeText(this@MainActivity, "ДЗ сохранено для «${lesson.subject}»", Toast.LENGTH_SHORT).show()
+                    val currentText = hwInput.text.toString().removeSuffix("??").trim()
+                    if (currentText.isEmpty()) {
+                        Toast.makeText(this@MainActivity, "Сначала впиши задание", Toast.LENGTH_SHORT).show()
+                    } else {
+                        showStepByStepGdzDialog(lesson, currentText)
+                    }
                 }
             }
+
+            buttonsRow.addView(saveBtn)
+            buttonsRow.addView(gdzBtn)
 
             card.addView(topRow)
             card.addView(timeRow)
             card.addView(hwInput)
-            card.addView(saveBtn)
+            card.addView(buttonsRow)
             listContainer.addView(card)
         }
     }
 
-    private fun glassCardDrawable(fillColor: Int, strokeColor: Int, radiusDp: Float): GradientDrawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(fillColor)
-            setStroke(dp(1), strokeColor)
-            cornerRadius = dp(radiusDp).toFloat()
+    private fun maybeTriggerSmartGdz(lesson: LessonItem, hwText: String) {
+        if (!hwText.endsWith("??")) return
+        val cleanTask = hwText.removeSuffix("??").trim()
+        if (cleanTask.isEmpty()) {
+            Toast.makeText(this, "Напиши задание перед ??", Toast.LENGTH_SHORT).show()
+            return
         }
+        showStepByStepGdzDialog(lesson, cleanTask)
     }
 
-    private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt()
-    }
-}
+    private fun showStepByStepGdzDialog(lesson: LessonItem, task: String) {
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        val savedKey = prefs.getString("gemini_api_key", "").orEmpty()
+
+        val header = TextView(this).apply {
+            text = "✦ ИИ-Разбор · ${ScheduleWidgetProvider.subjectEmoji(lesson.subject)}${lesson.subject}"
+            setTextColor(Color.parseColor("#93C5FD"))
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+        }
+
+        val taskTv = TextView(this).apply {
+            text = "Задание: $task"
+            setTextColor(Color.parseColor("#F8FAFC"))
+            textSize = 13f
+            setPadding(0, dp(6), 0, dp(10))
+        }
+
+        val stepsTv = TextView(this).apply {
+            text = buildLocalStepGuide(lesson.subject, task)
+            setTextColor(Color.parseColor("#E2E8F0"))
+            textSize = 13f
+            setLineSpacing(dp(4).toFloat(), 1.15f)
+        }
+
+        val keyInput = EditText(this).apply {
+            hint = "Вставь Gemini API ключ для живого ИИ-ответа..."
+            setText(savedKey)
+            setTextColor(Color.parseColor("#F8FAFC"))
+            setHintTextColor(Color.parseColor("#64748B"))
+            textSize = 12f
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        }
+
+        val aiAskBtn = Button(this).apply {
+            text = "⚡ Спросить И

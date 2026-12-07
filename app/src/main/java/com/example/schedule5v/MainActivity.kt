@@ -456,7 +456,7 @@ class MainActivity : Activity() {
             shape = GradientDrawable.RECTANGLE
             setColor(fillColor)
             setStroke(dp(1), strokeColor)
-            cornerRadius = dp(radiusDp).toFloat()
+            cornerRadius = dp(radiusDp.toInt()).toFloat()
         }
     }
 

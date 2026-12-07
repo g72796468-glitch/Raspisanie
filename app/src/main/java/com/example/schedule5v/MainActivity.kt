@@ -1,5 +1,6 @@
 package com.example.schedule5v
 
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
@@ -22,32 +23,34 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val scroll = ScrollView(this).apply {
+        val actContext: Context = this@MainActivity
+
+        val scroll = ScrollView(actContext).apply {
             setBackgroundColor(Color.parseColor("#08090D"))
             setPadding(40, 48, 40, 48)
         }
 
-        val root = LinearLayout(this).apply {
+        val root = LinearLayout(actContext).apply {
             orientation = LinearLayout.VERTICAL
         }
         scroll.addView(root)
         setContentView(scroll)
 
-        fun titleView(text: String) = TextView(this).apply {
+        fun titleView(text: String) = TextView(actContext).apply {
             this.text = text
             setTextColor(Color.WHITE)
             textSize = 18f
             setPadding(0, 24, 0, 12)
         }
 
-        fun labelView(text: String) = TextView(this).apply {
+        fun labelView(text: String) = TextView(actContext).apply {
             this.text = text
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = 14f
             setPadding(0, 8, 0, 6)
         }
 
-        root.addView(TextView(this).apply {
+        root.addView(TextView(actContext).apply {
             text = "Расписание 5В • Настройки"
             setTextColor(Color.WHITE)
             textSize = 22f
@@ -56,25 +59,25 @@ class MainActivity : AppCompatActivity() {
         // --- Блок времени выхода ---
         root.addView(titleView("Время выхода"))
 
-        val currentDeparture = ScheduleWidgetProvider.getDepartureMinutes(this)
+        val currentDeparture = ScheduleWidgetProvider.getDepartureMinutes(actContext)
         val currentHour = currentDeparture / 60
         val currentMinute = currentDeparture % 60
 
-        val timeRow = LinearLayout(this).apply {
+        val timeRow = LinearLayout(actContext).apply {
             orientation = LinearLayout.HORIZONTAL
         }
 
         val hours = (0..23).map { it.toString().padStart(2, '0') }
         val minutes = (0..59).map { it.toString().padStart(2, '0') }
 
-        val spHour = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, hours)
+        val spHour = Spinner(actContext).apply {
+            adapter = ArrayAdapter(actContext, android.R.layout.simple_spinner_dropdown_item, hours)
             setSelection(currentHour)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        val spMinute = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, minutes)
+        val spMinute = Spinner(actContext).apply {
+            adapter = ArrayAdapter(actContext, android.R.layout.simple_spinner_dropdown_item, minutes)
             setSelection(currentMinute)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -83,14 +86,14 @@ class MainActivity : AppCompatActivity() {
         timeRow.addView(spMinute)
         root.addView(timeRow)
 
-        val btnSaveDeparture = Button(this).apply {
+        val btnSaveDeparture = Button(actContext).apply {
             text = "Сохранить время выхода"
             setOnClickListener {
                 val h = spHour.selectedItemPosition
                 val m = spMinute.selectedItemPosition
-                ScheduleWidgetProvider.setDepartureMinutes(this@MainActivity, h * 60 + m)
+                ScheduleWidgetProvider.setDepartureMinutes(actContext, h * 60 + m)
                 Toast.makeText(
-                    this@MainActivity,
+                    actContext,
                     "Выход обновлён: ${ScheduleWidgetProvider.formatTime(h * 60 + m)}",
                     Toast.LENGTH_SHORT
                 ).show()
@@ -103,16 +106,16 @@ class MainActivity : AppCompatActivity() {
         root.addView(labelView("День недели"))
 
         val dayItems = (1..5).map { ScheduleWidgetProvider.getDayName(it) }
-        val spDay = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, dayItems)
+        val spDay = Spinner(actContext).apply {
+            adapter = ArrayAdapter(actContext, android.R.layout.simple_spinner_dropdown_item, dayItems)
         }
         root.addView(spDay)
 
         root.addView(labelView("Урок"))
-        val spLesson = Spinner(this)
+        val spLesson = Spinner(actContext)
         root.addView(spLesson)
 
-        val etHomework = EditText(this).apply {
+        val etHomework = EditText(actContext).apply {
             hint = "Например: § 21, вопросы 1–4 или стр. 45 упр. 12"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.parseColor("#64748B"))
@@ -129,13 +132,13 @@ class MainActivity : AppCompatActivity() {
                 dayLessons.map { "${it.number}. ${it.subject}" }
             }
             spLesson.adapter = ArrayAdapter(
-                this@MainActivity,
+                actContext,
                 android.R.layout.simple_spinner_dropdown_item,
                 lessonLabels
             )
             if (dayLessons.isNotEmpty()) {
                 selectedLessonNumber = dayLessons.first().number
-                etHomework.setText(ScheduleWidgetProvider.getHomework(this@MainActivity, selectedDay, selectedLessonNumber))
+                etHomework.setText(ScheduleWidgetProvider.getHomework(actContext, selectedDay, selectedLessonNumber))
             } else {
                 etHomework.setText("")
             }
@@ -154,35 +157,35 @@ class MainActivity : AppCompatActivity() {
                 if (position in dayLessons.indices) {
                     selectedLessonNumber = dayLessons[position].number
                     etHomework.setText(
-                        ScheduleWidgetProvider.getHomework(this@MainActivity, selectedDay, selectedLessonNumber)
+                        ScheduleWidgetProvider.getHomework(actContext, selectedDay, selectedLessonNumber)
                     )
                 }
             }
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
-        val hwButtonsRow = LinearLayout(this).apply {
+        val hwButtonsRow = LinearLayout(actContext).apply {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        val btnSaveHomework = Button(this).apply {
+        val btnSaveHomework = Button(actContext).apply {
             text = "Сохранить ДЗ"
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
                 val dayLessons = ScheduleWidgetProvider.lessonsByDay[selectedDay].orEmpty()
                 if (dayLessons.isNotEmpty()) {
                     ScheduleWidgetProvider.setHomework(
-                        this@MainActivity,
+                        actContext,
                         selectedDay,
                         selectedLessonNumber,
                         etHomework.text.toString()
                     )
-                    Toast.makeText(this@MainActivity, "ДЗ сохранено и отправлено в виджет", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(actContext, "ДЗ сохранено и отправлено в виджет", Toast.LENGTH_SHORT).show()
                 }
             }
         }
 
-        val btnClearHomework = Button(this).apply {
+        val btnClearHomework = Button(actContext).apply {
             text = "Очистить ДЗ"
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
@@ -190,12 +193,12 @@ class MainActivity : AppCompatActivity() {
                 if (dayLessons.isNotEmpty()) {
                     etHomework.setText("")
                     ScheduleWidgetProvider.setHomework(
-                        this@MainActivity,
+                        actContext,
                         selectedDay,
                         selectedLessonNumber,
                         ""
                     )
-                    Toast.makeText(this@MainActivity, "ДЗ очищено", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(actContext, "ДЗ очищено", Toast.LENGTH_SHORT).show()
                 }
             }
         }

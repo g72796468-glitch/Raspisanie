@@ -161,8 +161,13 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
+        val hwButtonsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
         val btnSaveHomework = Button(this).apply {
             text = "Сохранить ДЗ"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
                 val dayLessons = ScheduleWidgetProvider.lessonsByDay[selectedDay].orEmpty()
                 if (dayLessons.isNotEmpty()) {
@@ -176,7 +181,28 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        root.addView(btnSaveHomework)
+
+        val btnClearHomework = Button(this).apply {
+            text = "Очистить ДЗ"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                val dayLessons = ScheduleWidgetProvider.lessonsByDay[selectedDay].orEmpty()
+                if (dayLessons.isNotEmpty()) {
+                    etHomework.setText("")
+                    ScheduleWidgetProvider.setHomework(
+                        this@MainActivity,
+                        selectedDay,
+                        selectedLessonNumber,
+                        ""
+                    )
+                    Toast.makeText(this@MainActivity, "ДЗ очищено", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        hwButtonsRow.addView(btnSaveHomework)
+        hwButtonsRow.addView(btnClearHomework)
+        root.addView(hwButtonsRow)
 
         reloadLessonsForDay(0)
     }

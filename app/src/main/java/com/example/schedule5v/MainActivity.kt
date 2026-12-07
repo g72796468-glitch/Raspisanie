@@ -183,7 +183,7 @@ class MainActivity : Activity() {
 
             val topRow = TextView(this).apply {
                 val roomPart = if (lesson.roomOrNote.isNotBlank()) " · ${lesson.roomOrNote}" else ""
-                text = "${lesson.number}.$em ${lesson.subject}$roomPart"
+                text = "${lesson.number}. $em ${lesson.subject}$roomPart"
                 setTextColor(Color.parseColor("#F8FAFC"))
                 textSize = 15f
                 setTypeface(typeface, Typeface.BOLD)
@@ -287,7 +287,7 @@ class MainActivity : Activity() {
         val savedKey = prefs.getString("gemini_api_key", "").orEmpty()
 
         val header = TextView(this).apply {
-            text = "✦ ИИ-Разбор · ${ScheduleWidgetProvider.subjectEmoji(lesson.subject)}${lesson.subject}"
+            text = "✦ ИИ-Разбор · ${ScheduleWidgetProvider.subjectEmoji(lesson.subject)} ${lesson.subject}"
             setTextColor(Color.parseColor("#93C5FD"))
             textSize = 16f
             setTypeface(typeface, Typeface.BOLD)
@@ -321,4 +321,146 @@ class MainActivity : Activity() {
         }
 
         val aiAskBtn = Button(this).apply {
-            text = "⚡ Спросить И
+            text = "⚡ Спросить ИИ по шагам"
+            setTextColor(Color.parseColor("#F8FAFC"))
+            background = glassCardDrawable(
+                fillColor = Color.parseColor("#CC1D4ED8"),
+                strokeColor = Color.parseColor("#5593C5FD"),
+                radiusDp = 14f
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+
+        val dialogBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0B0D12"))
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            addView(header)
+            addView(taskTv)
+            addView(stepsTv)
+            addView(keyInput)
+            addView(aiAskBtn)
+        }
+
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#0B0D12"))
+            addView(dialogBox)
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(scroll)
+            .setPositiveButton("Понятно", null)
+            .create()
+
+        aiAskBtn.setOnClickListener {
+            val apiKey = keyInput.text.toString().trim()
+            prefs.edit().putString("gemini_api_key", apiKey).apply()
+            if (apiKey.isEmpty()) {
+                Toast.makeText(this, "Добавь API-ключ, чтобы ИИ решил задачу онлайн", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            stepsTv.text = "⏳ ИИ разбирает задание по шагам..."
+            Thread {
+                val answer = fetchGeminiStepByStep(apiKey, lesson.subject, task)
+                runOnUiThread {
+                    stepsTv.text = answer
+                }
+            }.start()
+        }
+
+        dialog.show()
+    }
+
+    private fun buildLocalStepGuide(subject: String, task: String): String {
+        return """
+            Шаг 1. Пойми цель: что именно нужно найти, доказать или запомнить по теме «$task» ($subject).
+            Шаг 2. Выпиши данные: определи условия, правила, формулы или ключевые термины из параграфа.
+            Шаг 3. Реши по действиям: выполни задание последовательно, не пропуская промежуточные шаги.
+            Шаг 4. Сделай проверку: подставь ответ обратно или перескажи вывод своими словами.
+
+            💡 Подсказка: введи ключ Gemini ниже и нажми «Спросить ИИ по шагам», чтобы получить подробное решение именно под это условие.
+        """.trimIndent()
+    }
+
+    private fun fetchGeminiStepByStep(apiKey: String, subject: String, task: String): String {
+        return try {
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                doOutput = true
+                connectTimeout = 15000
+                readTimeout = 20000
+            }
+
+            val prompt = "Ученик 5 класса по предмету '$subject' записал домашнее задание: '$task'. " +
+                "Объясни решение максимально понятно и поочерёдно: Шаг 1, Шаг 2, Шаг 3, Итоговый ответ и короткая проверка. Без воды."
+
+            val escapedPrompt = prompt
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+
+            val body = """{"contents":[{"parts":[{"text":"$escapedPrompt"}]}]}"""
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = stream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+
+            if (code !in 200..299) {
+                return "Не удалось получить ответ от ИИ (код $code). Проверь API-ключ и сеть/VPN."
+            }
+
+            val marker = "\"text\":"
+            val idx = raw.indexOf(marker)
+            if (idx != -1) {
+                val firstQuote = raw.indexOf("\"", idx + marker.length)
+                if (firstQuote != -1) {
+                    var i = firstQuote + 1
+                    val sb = StringBuilder()
+                    while (i < raw.length) {
+                        val c = raw[i]
+                        if (c == '\\' && i + 1 < raw.length) {
+                            when (raw[i + 1]) {
+                                'n' -> sb.append('\n')
+                                'r' -> sb.append('\r')
+                                't' -> sb.append('\t')
+                                '"' -> sb.append('"')
+                                '\\' -> sb.append('\\')
+                                else -> sb.append(raw[i + 1])
+                            }
+                            i += 2
+                        } else if (c == '"') {
+                            break
+                        } else {
+                            sb.append(c)
+                            i++
+                        }
+                    }
+                    return sb.toString()
+                }
+            }
+            "ИИ ответил, но не удалось красиво разобрать текст ответа."
+        } catch (e: Exception) {
+            "Ошибка запроса к ИИ: ${e.localizedMessage ?: "проверь сеть"}"
+        }
+    }
+
+    private fun glassCardDrawable(fillColor: Int, strokeColor: Int, radiusDp: Float): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(fillColor)
+            setStroke(dp(1), strokeColor)
+            cornerRadius = dp(radiusDp).toFloat()
+        }
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
+    }
+}

@@ -5,24 +5,20 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Тёмно-ледяной фон -->
     <path
         android:fillColor="#081120"
         android:pathData="M0,0h108v108h-108z" />
 
-    <!-- Внутренняя зимняя карточка -->
     <path
         android:fillColor="#0F223D"
         android:pathData="M18,18h72a16,16 0 0,1 16,16v40a16,16 0 0,1 -16,16h-72a16,16 0 0,1 -16,-16v-40a16,16 0 0,1 16,-16z" />
 
-    <!-- Морозная рамка -->
     <path
         android:fillColor="#00000000"
         android:pathData="M18,18h72a16,16 0 0,1 16,16v40a16,16 0 0,1 -16,16h-72a16,16 0 0,1 -16,-16v-40a16,16 0 0,1 16,-16z"
         android:strokeColor="#7DD3FC"
         android:strokeWidth="2.5" />
 
-    <!-- Снежинка / ледяная звезда вверху -->
     <path
         android:fillColor="#00000000"
         android:pathData="M54,28 L54,48 M45,33 L63,43 M63,33 L45,43"
@@ -30,7 +26,6 @@
         android:strokeLinecap="round"
         android:strokeWidth="2.4" />
 
-    <!-- Ледяной кристалл / акцент внизу -->
     <path
         android:fillColor="#38BDF8"
         android:pathData="M54,56 L68,68 L54,80 L40,68 Z" />

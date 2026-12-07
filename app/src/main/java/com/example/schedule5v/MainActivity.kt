@@ -15,6 +15,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
@@ -362,7 +364,7 @@ class MainActivity : Activity() {
         }
 
         val keyInput = EditText(this).apply {
-            hint = "Вставь Gemini API ключ для живого ИИ-ответа..."
+            hint = "Вставь Gemini API ключ (AIza...)..."
             setText(savedKey)
             setTextColor(Color.parseColor("#F0F9FF"))
             setHintTextColor(Color.parseColor("#64748B"))
@@ -441,13 +443,14 @@ class MainActivity : Activity() {
 
     private fun fetchGeminiStepByStep(apiKey: String, subject: String, task: String): String {
         return try {
-            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
+            val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
+            val url = URL(endpoint)
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 doOutput = true
                 connectTimeout = 15000
-                readTimeout = 20000
+                readTimeout = 25000
             }
 
             val prompt = "Ученик 5 класса по предмету '$subject' записал домашнее задание: '$task'. " +
@@ -463,16 +466,18 @@ class MainActivity : Activity() {
 
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val raw = stream.bufferedReader().use { it.readText() }
+            val raw = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
             conn.disconnect()
 
             if (code !in 200..299) {
-                return "Не удалось получить ответ от ИИ (код $code). Проверь API-ключ и сеть/VPN."
+                return "Не удалось получить ответ от ИИ (код $code). Проверь ключ Gemini и сеть/VPN."
             }
 
             val marker = "\"text\":"
-            val idx = raw.indexOf(marker)
-            if (idx != -1) {
+            var searchFrom = 0
+            while (true) {
+                val idx = raw.indexOf(marker, searchFrom)
+                if (idx == -1) break
                 val firstQuote = raw.indexOf("\"", idx + marker.length)
                 if (firstQuote != -1) {
                     var i = firstQuote + 1
@@ -496,12 +501,18 @@ class MainActivity : Activity() {
                             i++
                         }
                     }
-                    return sb.toString()
+                    val text = sb.toString().trim()
+                    if (text.isNotEmpty()) {
+                        return text
+                    }
+                    searchFrom = i + 1
+                } else {
+                    break
                 }
             }
-            "ИИ ответил, но не удалось красиво разобрать текст ответа."
+            "ИИ ответил, но не удалось прочитать текст ответа."
         } catch (e: Exception) {
-            "Ошибка запроса к ИИ: ${e.localizedMessage ?: "проверь сеть"}"
+            "Ошибка запроса к ИИ: ${e.localizedMessage ?: "проверь сеть и VPN"}"
         }
     }
 

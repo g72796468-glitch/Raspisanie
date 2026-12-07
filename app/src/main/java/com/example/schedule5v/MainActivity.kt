@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -22,13 +24,21 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
 
     private var selectedDayOfWeek: Int = Calendar.MONDAY
+    private var onlyWithHomework: Boolean = false
+    private var searchQuery: String = ""
+
     private lateinit var listContainer: LinearLayout
     private lateinit var dayButtonsContainer: LinearLayout
     private lateinit var selectedDayHintTv: TextView
+    private lateinit var dayStatsTv: TextView
+    private lateinit var streakTv: TextView
+    private lateinit var filterHwBtn: Button
 
     private val daysOrder = listOf(
         Calendar.MONDAY,
@@ -47,29 +57,52 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = winterBackdropDrawable()
-            setPadding(dp(16), dp(24), dp(16), dp(24))
+            setPadding(dp(16), dp(22), dp(16), dp(22))
         }
 
         val headerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = winterGlassDrawable(
-                topColor = Color.parseColor("#E6152B4A"),
-                bottomColor = Color.parseColor("#F5070C18"),
-                strokeColor = Color.parseColor("#5CB8ECFF"),
-                radiusDp = 26f
+                topColor = Color.parseColor("#EB19355C"),
+                bottomColor = Color.parseColor("#F7070D1A"),
+                strokeColor = Color.parseColor("#6BC7EEFF"),
+                radiusDp = 28f
             )
             setPadding(dp(18), dp(16), dp(18), dp(16))
         }
 
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
         val titleTv = TextView(this).apply {
-            text = "❄️ Schedule 5V · iOS 27 Winter"
+            text = "❄️ Schedule 5V · iOS 27"
             setTextColor(Color.parseColor("#F0F9FF"))
             textSize = 21f
             setTypeface(typeface, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
 
+        streakTv = TextView(this).apply {
+            setTextColor(Color.parseColor("#FDBA74"))
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#D94A1E0A"),
+                bottomColor = Color.parseColor("#D9240E05"),
+                strokeColor = Color.parseColor("#88FB923C"),
+                radiusDp = 14f
+            )
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener { showStreakInfoDialog() }
+        }
+
+        titleRow.addView(titleTv)
+        titleRow.addView(streakTv)
+
         val subtitleTv = TextView(this).apply {
-            text = "🌨️ Ледяное стекло · Допиши «??» в конце ДЗ для пошагового ИИ-разбора"
+            text = "🌨️ Winter Glass · Допиши «??» в конце ДЗ для разбора по шагам"
             setTextColor(Color.parseColor("#93C5FD"))
             textSize = 12f
             setPadding(0, dp(4), 0, 0)
@@ -80,38 +113,55 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
+            ).apply { topMargin = dp(12) }
         }
 
         val winterChecklistBtn = Button(this).apply {
-            text = "🧤 Чек-лист зимы"
+            text = "🧤 Чек-лист"
             setTextColor(Color.parseColor("#E0F2FE"))
             textSize = 12f
             background = winterGlassDrawable(
-                topColor = Color.parseColor("#CC17365E"),
-                bottomColor = Color.parseColor("#CC0C1D36"),
-                strokeColor = Color.parseColor("#4D7DD3FC"),
+                topColor = Color.parseColor("#D91A3E6B"),
+                bottomColor = Color.parseColor("#D90C1E38"),
+                strokeColor = Color.parseColor("#557DD3FC"),
                 radiusDp = 14f
             )
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener { showWinterChecklistDialog() }
         }
 
-        val nextDayBtn = Button(this).apply {
-            text = "⏭️ След. день"
+        val allHwBtn = Button(this).apply {
+            text = "📚 Все ДЗ"
             setTextColor(Color.parseColor("#BAE6FD"))
             textSize = 12f
             background = winterGlassDrawable(
-                topColor = Color.parseColor("#CC112A46"),
-                bottomColor = Color.parseColor("#CC081526"),
-                strokeColor = Color.parseColor("#4D38BDF8"),
+                topColor = Color.parseColor("#D9123354"),
+                bottomColor = Color.parseColor("#D908182B"),
+                strokeColor = Color.parseColor("#5538BDF8"),
                 radiusDp = 14f
             )
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = dp(8) }
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(6)
+            }
+            setOnClickListener { showAllHomeworkForDayDialog() }
+        }
+
+        val nextDayBtn = Button(this).apply {
+            text = "⏭️ День"
+            setTextColor(Color.parseColor("#E0F2FE"))
+            textSize = 12f
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#D9123354"),
+                bottomColor = Color.parseColor("#D908182B"),
+                strokeColor = Color.parseColor("#557DD3FC"),
+                radiusDp = 14f
+            )
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(6)
+            }
             setOnClickListener {
                 val idx = daysOrder.indexOf(selectedDayOfWeek)
                 val nextIdx = if (idx == -1) 0 else (idx + 1) % daysOrder.size
@@ -122,6 +172,7 @@ class MainActivity : Activity() {
         }
 
         topActionsRow.addView(winterChecklistBtn)
+        topActionsRow.addView(allHwBtn)
         topActionsRow.addView(nextDayBtn)
 
         selectedDayHintTv = TextView(this).apply {
@@ -131,18 +182,82 @@ class MainActivity : Activity() {
             setPadding(0, dp(10), 0, 0)
         }
 
-        headerCard.addView(titleTv)
+        dayStatsTv = TextView(this).apply {
+            setTextColor(Color.parseColor("#BAE6FD"))
+            textSize = 11f
+            setPadding(0, dp(2), 0, 0)
+        }
+
+        headerCard.addView(titleRow)
         headerCard.addView(subtitleTv)
         headerCard.addView(topActionsRow)
         headerCard.addView(selectedDayHintTv)
+        headerCard.addView(dayStatsTv)
         root.addView(headerCard)
 
         dayButtonsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(14), 0, dp(10))
+            setPadding(0, dp(12), 0, dp(8))
         }
         root.addView(dayButtonsContainer)
+
+        val filterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+        }
+
+        val searchInput = EditText(this).apply {
+            hint = "🔍 Поиск по предмету или ДЗ..."
+            setTextColor(Color.parseColor("#F0F9FF"))
+            setHintTextColor(Color.parseColor("#64748B"))
+            textSize = 12f
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#C20C1729"),
+                bottomColor = Color.parseColor("#D9060A14"),
+                strokeColor = Color.parseColor("#387DD3FC"),
+                radiusDp = 14f
+            )
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchQuery = s?.toString()?.trim().orEmpty()
+                    renderLessonsForSelectedDay()
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+        }
+
+        filterHwBtn = Button(this).apply {
+            text = "❄️ Только ДЗ"
+            setTextColor(Color.parseColor("#BAE6FD"))
+            textSize = 11f
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#B811243D"),
+                bottomColor = Color.parseColor("#B8081120"),
+                strokeColor = Color.parseColor("#447DD3FC"),
+                radiusDp = 14f
+            )
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.85f).apply {
+                marginStart = dp(8)
+            }
+            setOnClickListener {
+                onlyWithHomework = !onlyWithHomework
+                updateFilterButtonStyle()
+                renderLessonsForSelectedDay()
+            }
+        }
+
+        filterRow.addView(searchInput)
+        filterRow.addView(filterHwBtn)
+        root.addView(filterRow)
 
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -159,19 +274,19 @@ class MainActivity : Activity() {
         root.addView(scroll)
 
         val syncBtn = Button(this).apply {
-            text = "❄️ Обновить виджет на экране"
+            text = "❄️ Обновить зимний виджет"
             setTextColor(Color.parseColor("#F0F9FF"))
             background = winterGlassDrawable(
-                topColor = Color.parseColor("#E60284C7"),
-                bottomColor = Color.parseColor("#E60369A1"),
-                strokeColor = Color.parseColor("#77BAE6FD"),
+                topColor = Color.parseColor("#F20284C7"),
+                bottomColor = Color.parseColor("#F20369A1"),
+                strokeColor = Color.parseColor("#88BAE6FD"),
                 radiusDp = 18f
             )
             setPadding(dp(16), dp(14), dp(16), dp(14))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) }
+            ).apply { topMargin = dp(10) }
             setOnClickListener {
                 ScheduleWidgetProvider.refreshAll(this@MainActivity)
                 Toast.makeText(this@MainActivity, "❄️ Виджет обновлён", Toast.LENGTH_SHORT).show()
@@ -180,13 +295,206 @@ class MainActivity : Activity() {
         root.addView(syncBtn)
 
         setContentView(root)
+        recordDailyFlame(showToastOnIncrease = false)
+        updateFilterButtonStyle()
         renderDayTabs()
         renderLessonsForSelectedDay()
+    }
+
+    private fun currentDayEpoch(): Long {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return TimeUnit.MILLISECONDS.toDays(cal.timeInMillis)
+    }
+
+    private fun recordDailyFlame(showToastOnIncrease: Boolean) {
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        val todayEpoch = currentDayEpoch()
+        val lastEpoch = prefs.getLong("flame_last_day", -1L)
+        var streak = prefs.getInt("flame_streak", 0)
+        var increased = false
+
+        when {
+            lastEpoch == -1L -> {
+                streak = 1
+                increased = true
+            }
+            todayEpoch == lastEpoch -> {
+                if (streak < 1) streak = 1
+            }
+            todayEpoch - lastEpoch == 1L -> {
+                streak = (streak.coerceAtLeast(0)) + 1
+                increased = true
+            }
+            todayEpoch > lastEpoch + 1L -> {
+                streak = 1
+                increased = true
+            }
+        }
+
+        prefs.edit()
+            .putLong("flame_last_day", todayEpoch)
+            .putInt("flame_streak", streak)
+            .apply()
+
+        streakTv.text = "🔥 $streak дн."
+        if (showToastOnIncrease && increased) {
+            Toast.makeText(this, "🔥 Огонёк обновлён: $streak дн. подряд!", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showStreakInfoDialog() {
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        val streak = prefs.getInt("flame_streak", 1).coerceAtLeast(1)
+
+        val text = """
+            🔥 Текущая серия: $streak дн. подряд!
+
+            Как удержать огонёк:
+            • Заходи в Schedule 5V или записывай ДЗ каждый день.
+            • Если зайти на следующий день — счётчик вырастет.
+            • Если пропустить целый день — серия начнётся заново с 1 дня.
+        """.trimIndent()
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#F52E1508"),
+                bottomColor = Color.parseColor("#FA080605"),
+                strokeColor = Color.parseColor("#88FB923C"),
+                radiusDp = 22f
+            )
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            addView(TextView(this@MainActivity).apply {
+                this.text = "🔥 Огонёк активности · 5В"
+                setTextColor(Color.parseColor("#FDBA74"))
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
+            })
+            addView(TextView(this@MainActivity).apply {
+                this.text = text
+                setTextColor(Color.parseColor("#F8FAFC"))
+                textSize = 13f
+                setLineSpacing(dp(4).toFloat(), 1.15f)
+                setPadding(0, dp(10), 0, 0)
+            })
+        }
+
+        AlertDialog.Builder(this)
+            .setView(box)
+            .setPositiveButton("Держим огонь 🔥", null)
+            .show()
+    }
+
+    private fun updateFilterButtonStyle() {
+        if (onlyWithHomework) {
+            filterHwBtn.text = "❄️ С ДЗ: ВКЛ"
+            filterHwBtn.setTextColor(Color.parseColor("#F0F9FF"))
+            filterHwBtn.background = winterGlassDrawable(
+                topColor = Color.parseColor("#E60284C7"),
+                bottomColor = Color.parseColor("#E6075985"),
+                strokeColor = Color.parseColor("#99BAE6FD"),
+                radiusDp = 14f
+            )
+        } else {
+            filterHwBtn.text = "❄️ Только ДЗ"
+            filterHwBtn.setTextColor(Color.parseColor("#BAE6FD"))
+            filterHwBtn.background = winterGlassDrawable(
+                topColor = Color.parseColor("#B811243D"),
+                bottomColor = Color.parseColor("#B8081120"),
+                strokeColor = Color.parseColor("#447DD3FC"),
+                radiusDp = 14f
+            )
+        }
+    }
+
+    private fun updateDayStats() {
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        val lessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(selectedDayOfWeek)
+        val hwCount = lessons.count { lesson ->
+            val key = "${ScheduleWidgetProvider.KEY_HW_PREFIX}${selectedDayOfWeek}_${lesson.number}"
+            prefs.getString(key, "").orEmpty().trim().isNotEmpty()
+        }
+        val pct = if (lessons.isEmpty()) 0 else (hwCount * 100) / lessons.size
+        dayStatsTv.text = "🌨️ Уроков: ${lessons.size} · Записано ДЗ: $hwCount ($pct%)"
+    }
+
+    private fun showAllHomeworkForDayDialog() {
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        val lessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(selectedDayOfWeek)
+        val dayTitle = ScheduleWidgetProvider.dayFullName(selectedDayOfWeek)
+
+        val lines = lessons.mapNotNull { lesson ->
+            val key = "${ScheduleWidgetProvider.KEY_HW_PREFIX}${selectedDayOfWeek}_${lesson.number}"
+            val hw = prefs.getString(key, "").orEmpty().trim()
+            if (hw.isNotEmpty()) {
+                val em = ScheduleWidgetProvider.subjectEmoji(lesson.subject)
+                "${lesson.number}. $em ${lesson.subject}: $hw"
+            } else {
+                null
+            }
+        }
+
+        val summaryText = if (lines.isEmpty()) {
+            "❄️ На день «$dayTitle» пока нет записанных домашних заданий."
+        } else {
+            "❄️ ДЗ на «$dayTitle»:\n\n" + lines.joinToString("\n")
+        }
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#F510223D"),
+                bottomColor = Color.parseColor("#FA060A14"),
+                strokeColor = Color.parseColor("#66BAE6FD"),
+                radiusDp = 22f
+            )
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            addView(TextView(this@MainActivity).apply {
+                text = "📚 Сводка ДЗ · $dayTitle"
+                setTextColor(Color.parseColor("#7DD3FC"))
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = summaryText
+                setTextColor(Color.parseColor("#E2E8F0"))
+                textSize = 13f
+                setLineSpacing(dp(4).toFloat(), 1.15f)
+                setPadding(0, dp(10), 0, 0)
+            })
+        }
+
+        AlertDialog.Builder(this)
+            .setView(box)
+            .setPositiveButton("Копировать") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("ДЗ 5В $dayTitle", summaryText))
+                Toast.makeText(this, "📋 Сводка скопирована", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("Очистить день") { _, _ ->
+                val editor = prefs.edit()
+                for (lesson in lessons) {
+                    editor.remove("${ScheduleWidgetProvider.KEY_HW_PREFIX}${selectedDayOfWeek}_${lesson.number}")
+                }
+                editor.apply()
+                ScheduleWidgetProvider.refreshAll(this)
+                updateDayStats()
+                renderLessonsForSelectedDay()
+                Toast.makeText(this, "🧹 Все ДЗ за день очищены", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
     }
 
     private fun showWinterChecklistDialog() {
         val text = """
             ❄️ Зимний чек-лист ученика 5В:
+            • 🔥 Заходи каждый день, чтобы не погас огонёк серии.
             • 🧤 Тёплая одежда и выход вовремя к 07:40.
             • 🥿 Сменка, тетради и зарядка в рюкзаке.
             • 📝 Допиши «??» в конце задания и нажми «Сохранить» — откроется пошаговый разбор.
@@ -196,8 +504,8 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = winterGlassDrawable(
-                topColor = Color.parseColor("#F20E1E36"),
-                bottomColor = Color.parseColor("#F7060A14"),
+                topColor = Color.parseColor("#F510223D"),
+                bottomColor = Color.parseColor("#FA060A14"),
                 strokeColor = Color.parseColor("#66BAE6FD"),
                 radiusDp = 22f
             )
@@ -225,6 +533,7 @@ class MainActivity : Activity() {
 
     private fun renderDayTabs() {
         selectedDayHintTv.text = "🧊 Открыт день: ${ScheduleWidgetProvider.dayFullName(selectedDayOfWeek)}"
+        updateDayStats()
         dayButtonsContainer.removeAllViews()
         for (dow in daysOrder) {
             val isSelected = dow == selectedDayOfWeek
@@ -236,16 +545,16 @@ class MainActivity : Activity() {
                 setTextColor(if (isSelected) Color.parseColor("#F0F9FF") else Color.parseColor("#94A3B8"))
                 background = if (isSelected) {
                     winterGlassDrawable(
-                        topColor = Color.parseColor("#E60284C7"),
-                        bottomColor = Color.parseColor("#E6075985"),
-                        strokeColor = Color.parseColor("#88BAE6FD"),
+                        topColor = Color.parseColor("#F20284C7"),
+                        bottomColor = Color.parseColor("#F2075985"),
+                        strokeColor = Color.parseColor("#99BAE6FD"),
                         radiusDp = 14f
                     )
                 } else {
                     winterGlassDrawable(
-                        topColor = Color.parseColor("#B80E1A2E"),
-                        bottomColor = Color.parseColor("#B8080E1A"),
-                        strokeColor = Color.parseColor("#2EBAE6FD"),
+                        topColor = Color.parseColor("#C20F1C33"),
+                        bottomColor = Color.parseColor("#C2080E1A"),
+                        strokeColor = Color.parseColor("#38BAE6FD"),
                         radiusDp = 14f
                     )
                 }
@@ -267,7 +576,40 @@ class MainActivity : Activity() {
     private fun renderLessonsForSelectedDay() {
         listContainer.removeAllViews()
         val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
-        val lessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(selectedDayOfWeek)
+        val allLessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(selectedDayOfWeek)
+        updateDayStats()
+
+        val q = searchQuery.lowercase(Locale.getDefault())
+        val lessons = allLessons.filter { lesson ->
+            val key = "${ScheduleWidgetProvider.KEY_HW_PREFIX}${selectedDayOfWeek}_${lesson.number}"
+            val savedHw = prefs.getString(key, "").orEmpty()
+            val matchesHwFilter = !onlyWithHomework || savedHw.trim().isNotEmpty()
+            val matchesSearch = q.isEmpty() ||
+                lesson.subject.lowercase(Locale.getDefault()).contains(q) ||
+                savedHw.lowercase(Locale.getDefault()).contains(q) ||
+                lesson.roomOrNote.lowercase(Locale.getDefault()).contains(q)
+            matchesHwFilter && matchesSearch
+        }
+
+        if (lessons.isEmpty()) {
+            val emptyCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = winterGlassDrawable(
+                    topColor = Color.parseColor("#CC101E36"),
+                    bottomColor = Color.parseColor("#E6060A14"),
+                    strokeColor = Color.parseColor("#38BAE6FD"),
+                    radiusDp = 20f
+                )
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+            }
+            emptyCard.addView(TextView(this).apply {
+                text = "❄️ Подходящих уроков не найдено — сбрось фильтр или поиск."
+                setTextColor(Color.parseColor("#BAE6FD"))
+                textSize = 13f
+            })
+            listContainer.addView(emptyCard)
+            return
+        }
 
         for (lesson in lessons) {
             val em = ScheduleWidgetProvider.subjectEmoji(lesson.subject)
@@ -277,10 +619,10 @@ class MainActivity : Activity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = winterGlassDrawable(
-                    topColor = Color.parseColor("#D6111F38"),
-                    bottomColor = Color.parseColor("#E6070C17"),
-                    strokeColor = Color.parseColor("#42BAE6FD"),
-                    radiusDp = 22f
+                    topColor = Color.parseColor("#E012223D"),
+                    bottomColor = Color.parseColor("#EB070C17"),
+                    strokeColor = Color.parseColor("#4FBAE6FD"),
+                    radiusDp = 24f
                 )
                 setPadding(dp(14), dp(12), dp(14), dp(12))
                 layoutParams = LinearLayout.LayoutParams(
@@ -311,15 +653,15 @@ class MainActivity : Activity() {
                 setHintTextColor(Color.parseColor("#64748B"))
                 textSize = 13f
                 background = winterGlassDrawable(
-                    topColor = Color.parseColor("#B30A1322"),
-                    bottomColor = Color.parseColor("#CC050811"),
-                    strokeColor = Color.parseColor("#2E7DD3FC"),
-                    radiusDp = 13f
+                    topColor = Color.parseColor("#BD0B1526"),
+                    bottomColor = Color.parseColor("#D6050811"),
+                    strokeColor = Color.parseColor("#387DD3FC"),
+                    radiusDp = 14f
                 )
                 setPadding(dp(11), dp(8), dp(11), dp(8))
             }
 
-            val buttonsRow = LinearLayout(this).apply {
+            val primaryRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -328,20 +670,23 @@ class MainActivity : Activity() {
             }
 
             val saveBtn = Button(this).apply {
-                text = "Сохранить"
-                setTextColor(Color.parseColor("#7DD3FC"))
+                text = "💾 Сохранить"
+                setTextColor(Color.parseColor("#E0F2FE"))
                 textSize = 12f
                 background = winterGlassDrawable(
-                    topColor = Color.parseColor("#B313365E"),
-                    bottomColor = Color.parseColor("#B30A1D36"),
-                    strokeColor = Color.parseColor("#447DD3FC"),
+                    topColor = Color.parseColor("#CC143A66"),
+                    bottomColor = Color.parseColor("#CC0A1F38"),
+                    strokeColor = Color.parseColor("#557DD3FC"),
                     radiusDp = 12f
                 )
-                setPadding(dp(11), dp(8), dp(11), dp(8))
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener {
                     val rawText = hwInput.text.toString().trim()
                     prefs.edit().putString(key, rawText).apply()
+                    recordDailyFlame(showToastOnIncrease = true)
                     ScheduleWidgetProvider.refreshAll(this@MainActivity)
+                    updateDayStats()
                     Toast.makeText(this@MainActivity, "❄️ ДЗ сохранено", Toast.LENGTH_SHORT).show()
                     maybeTriggerSmartGdz(lesson, rawText)
                 }
@@ -352,16 +697,15 @@ class MainActivity : Activity() {
                 setTextColor(Color.parseColor("#BAE6FD"))
                 textSize = 12f
                 background = winterGlassDrawable(
-                    topColor = Color.parseColor("#B30C3B5E"),
-                    bottomColor = Color.parseColor("#B3072238"),
-                    strokeColor = Color.parseColor("#4438BDF8"),
+                    topColor = Color.parseColor("#CC0D3F66"),
+                    bottomColor = Color.parseColor("#CC07243B"),
+                    strokeColor = Color.parseColor("#5538BDF8"),
                     radiusDp = 12f
                 )
-                setPadding(dp(11), dp(8), dp(11), dp(8))
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = dp(6) }
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(8)
+                }
                 setOnClickListener {
                     val currentText = hwInput.text.toString().removeSuffix("??").trim()
                     if (currentText.isEmpty()) {
@@ -372,21 +716,50 @@ class MainActivity : Activity() {
                 }
             }
 
-            val copyBtn = Button(this).apply {
-                text = "📋"
-                setTextColor(Color.parseColor("#E0F2FE"))
-                textSize = 12f
+            val secondaryRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            }
+
+            val addTriggerBtn = Button(this).apply {
+                text = "＋ ??"
+                setTextColor(Color.parseColor("#93C5FD"))
+                textSize = 11f
                 background = winterGlassDrawable(
-                    topColor = Color.parseColor("#B3162842"),
-                    bottomColor = Color.parseColor("#B30C1526"),
-                    strokeColor = Color.parseColor("#33BAE6FD"),
+                    topColor = Color.parseColor("#B8132742"),
+                    bottomColor = Color.parseColor("#B80A1424"),
+                    strokeColor = Color.parseColor("#447DD3FC"),
                     radiusDp = 12f
                 )
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = dp(6) }
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    val cur = hwInput.text.toString().trimEnd()
+                    if (!cur.endsWith("??")) {
+                        val updated = if (cur.isEmpty()) "??" else "$cur ??"
+                        hwInput.setText(updated)
+                        hwInput.setSelection(updated.length)
+                    }
+                }
+            }
+
+            val copyBtn = Button(this).apply {
+                text = "📋 Копировать"
+                setTextColor(Color.parseColor("#E0F2FE"))
+                textSize = 11f
+                background = winterGlassDrawable(
+                    topColor = Color.parseColor("#B8132742"),
+                    bottomColor = Color.parseColor("#B80A1424"),
+                    strokeColor = Color.parseColor("#44BAE6FD"),
+                    radiusDp = 12f
+                )
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(6)
+                }
                 setOnClickListener {
                     val textToCopy = hwInput.text.toString().trim()
                     if (textToCopy.isEmpty()) {
@@ -400,37 +773,41 @@ class MainActivity : Activity() {
             }
 
             val clearBtn = Button(this).apply {
-                text = "🧹"
-                setTextColor(Color.parseColor("#CBD5E1"))
-                textSize = 12f
+                text = "🧹 Очистить"
+                setTextColor(Color.parseColor("#F8FAFC"))
+                textSize = 11f
+                setTypeface(typeface, Typeface.BOLD)
                 background = winterGlassDrawable(
-                    topColor = Color.parseColor("#B3162842"),
-                    bottomColor = Color.parseColor("#B30C1526"),
-                    strokeColor = Color.parseColor("#33BAE6FD"),
+                    topColor = Color.parseColor("#CC1E3A5F"),
+                    bottomColor = Color.parseColor("#CC101D33"),
+                    strokeColor = Color.parseColor("#66BAE6FD"),
                     radiusDp = 12f
                 )
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = dp(6) }
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(6)
+                }
                 setOnClickListener {
                     hwInput.setText("")
                     prefs.edit().remove(key).apply()
                     ScheduleWidgetProvider.refreshAll(this@MainActivity)
-                    Toast.makeText(this@MainActivity, "🧹 Очищено", Toast.LENGTH_SHORT).show()
+                    updateDayStats()
+                    Toast.makeText(this@MainActivity, "🧹 ДЗ очищено", Toast.LENGTH_SHORT).show()
                 }
             }
 
-            buttonsRow.addView(saveBtn)
-            buttonsRow.addView(gdzBtn)
-            buttonsRow.addView(copyBtn)
-            buttonsRow.addView(clearBtn)
+            primaryRow.addView(saveBtn)
+            primaryRow.addView(gdzBtn)
+
+            secondaryRow.addView(addTriggerBtn)
+            secondaryRow.addView(copyBtn)
+            secondaryRow.addView(clearBtn)
 
             card.addView(topRow)
             card.addView(timeRow)
             card.addView(hwInput)
-            card.addView(buttonsRow)
+            card.addView(primaryRow)
+            card.addView(secondaryRow)
             listContainer.addView(card)
         }
     }
@@ -487,9 +864,9 @@ class MainActivity : Activity() {
             text = "⚡ Спросить ИИ по шагам"
             setTextColor(Color.parseColor("#F0F9FF"))
             background = winterGlassDrawable(
-                topColor = Color.parseColor("#E60284C7"),
-                bottomColor = Color.parseColor("#E60369A1"),
-                strokeColor = Color.parseColor("#77BAE6FD"),
+                topColor = Color.parseColor("#F20284C7"),
+                bottomColor = Color.parseColor("#F20369A1"),
+                strokeColor = Color.parseColor("#88BAE6FD"),
                 radiusDp = 14f
             )
             layoutParams = LinearLayout.LayoutParams(
@@ -498,13 +875,32 @@ class MainActivity : Activity() {
             ).apply { topMargin = dp(8) }
         }
 
+        val localPlanBtn = Button(this).apply {
+            text = "❄️ Офлайн-план по шагам"
+            setTextColor(Color.parseColor("#BAE6FD"))
+            textSize = 12f
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#CC112947"),
+                bottomColor = Color.parseColor("#CC081526"),
+                strokeColor = Color.parseColor("#4D7DD3FC"),
+                radiusDp = 14f
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+            setOnClickListener {
+                stepsTv.text = buildLocalStepGuide(lesson.subject, task)
+            }
+        }
+
         val dialogBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = winterGlassDrawable(
-                topColor = Color.parseColor("#F50D1B30"),
-                bottomColor = Color.parseColor("#FA060A14"),
-                strokeColor = Color.parseColor("#55BAE6FD"),
-                radiusDp = 22f
+                topColor = Color.parseColor("#F70F203B"),
+                bottomColor = Color.parseColor("#FC060A14"),
+                strokeColor = Color.parseColor("#66BAE6FD"),
+                radiusDp = 24f
             )
             setPadding(dp(18), dp(18), dp(18), dp(18))
             addView(header)
@@ -512,6 +908,7 @@ class MainActivity : Activity() {
             addView(stepsTv)
             addView(keyInput)
             addView(aiAskBtn)
+            addView(localPlanBtn)
         }
 
         val scroll = ScrollView(this).apply {
@@ -633,9 +1030,9 @@ class MainActivity : Activity() {
         return GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
-                Color.parseColor("#0C1930"),
-                Color.parseColor("#060A14"),
-                Color.parseColor("#04060C")
+                Color.parseColor("#0F203D"),
+                Color.parseColor("#070D1A"),
+                Color.parseColor("#04060D")
             )
         )
     }

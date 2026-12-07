@@ -123,6 +123,40 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             return "$flamePart · $moodPart"
         }
 
+        fun milestoneLine(
+            dayOffset: Int,
+            nowMin: Int,
+            lessons: List<LessonItem>,
+            activeLesson: LessonItem?,
+            nextLesson: LessonItem?
+        ): String {
+            if (lessons.isEmpty()) {
+                return "❄️ Сегодня без уроков — отдыхаем"
+            }
+            if (dayOffset != 0) {
+                val firstStart = lessons.first().startMin
+                val lastEnd = lessons.last().endMin
+                val startStr = String.format(Locale.getDefault(), "%02d:%02d", firstStart / 60, firstStart % 60)
+                val endStr = String.format(Locale.getDefault(), "%02d:%02d", lastEnd / 60, lastEnd % 60)
+                return "🕒 Уроки $startStr–$endStr · всего ${lessons.size}"
+            }
+            if (activeLesson != null) {
+                val left = (activeLesson.endMin - nowMin).coerceAtLeast(0)
+                return "⏳ До звонка с урока: ${left} мин"
+            }
+            if (nextLesson != null) {
+                val until = (nextLesson.startMin - nowMin).coerceAtLeast(0)
+                return "⏳ До след. урока: ${until} мин"
+            }
+            val lastEnd = lessons.last().endMin
+            return if (nowMin < lastEnd) {
+                val untilEnd = lastEnd - nowMin
+                "⏳ До конца всех уроков: ${untilEnd / 60}ч ${untilEnd % 60}м"
+            } else {
+                "❄️ Все уроки на сегодня позади"
+            }
+        }
+
         fun getLessonsForDayOfWeek(dayOfWeek: Int): List<LessonItem> {
             return when (dayOfWeek) {
                 Calendar.MONDAY -> listOf(
@@ -223,6 +257,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val nextLesson = if (dayOffset == 0 && activeLesson == null) {
                 lessons.firstOrNull { nowMin < it.startMin }
             } else null
+
+            views.setTextViewText(
+                R.id.tvNextMilestone,
+                milestoneLine(dayOffset, nowMin, lessons, activeLesson, nextLesson)
+            )
 
             if (activeLesson != null) {
                 val left = (activeLesson.endMin - nowMin).coerceAtLeast(0)

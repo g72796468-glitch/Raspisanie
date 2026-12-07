@@ -137,7 +137,7 @@ class MainActivity : Activity() {
         titleRow.addView(streakTv)
 
         val subtitleTv = TextView(this).apply {
-            text = "⚡ iOS 27 Glass · ДЗ на завтра и Алиса ИИ"
+            text = "⚡️ iOS 27 Glass · ДЗ на завтра и Алиса ИИ"
             setTextColor(Color.parseColor("#BAE6FD"))
             textSize = 12f
             setPadding(0, dp(4), 0, 0)
@@ -274,4 +274,22 @@ class MainActivity : Activity() {
                 strokeColor = Color.parseColor("#557DD3FC"),
                 radiusDp = 14f
             )
-            
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchQuery = s?.toString()?.trim().orEmpty()
+                    renderLessonsForSelectedDay()
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+        }
+
+        filterHwBtn = Button(this).apply {
+            text = "📌 Только ДЗ"
+            setTextColor(Color.parseColor("#BAE6FD"))
+            textSize = 11f
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#C211243D"),
+                bottomColor

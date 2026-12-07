@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import java.util.Calendar
@@ -25,10 +26,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        scheduleMinuteTick(context)
         for (appWidgetId in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId)
         }
+        scheduleMinuteTick(context)
     }
 
     override fun onEnabled(context: Context) {
@@ -52,21 +53,22 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 val currentDay = if (savedDay in 1..7) savedDay else todayDay
                 val nextDay = if (currentDay >= 7) 1 else currentDay + 1
                 prefs.edit().putInt(KEY_SELECTED_DAY, nextDay).apply()
-
-                val manager = AppWidgetManager.getInstance(context)
-                val component = ComponentName(context, ScheduleWidgetProvider::class.java)
-                val ids = manager.getAppWidgetIds(component)
-                for (id in ids) {
-                    updateAppWidget(context, manager, id)
-                }
+                refreshAllWidgets(context)
+                scheduleMinuteTick(context)
             }
-            ACTION_MINUTE_TICK -> {
-                val manager = AppWidgetManager.getInstance(context)
-                val component = ComponentName(context, ScheduleWidgetProvider::class.java)
-                val ids = manager.getAppWidgetIds(component)
-                for (id in ids) {
-                    updateAppWidget(context, manager, id)
-                }
+            ACTION_TOGGLE_MODE -> {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val currentMode = prefs.getString(KEY_WIDGET_MODE, MODE_SCHEDULE) ?: MODE_SCHEDULE
+                val nextMode = if (currentMode == MODE_SCHEDULE) MODE_DEPARTURE else MODE_SCHEDULE
+                prefs.edit().putString(KEY_WIDGET_MODE, nextMode).apply()
+                refreshAllWidgets(context)
+                scheduleMinuteTick(context)
+            }
+            ACTION_MINUTE_TICK,
+            Intent.ACTION_TIME_TICK,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_DATE_CHANGED -> {
+                refreshAllWidgets(context)
                 scheduleMinuteTick(context)
             }
         }
@@ -82,6 +84,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         const val DEPARTURE_MINUTES = 7 * 60 + 40 // 07:40
         const val ACTION_MINUTE_TICK = "com.example.schedule5v.ACTION_MINUTE_TICK"
         const val ACTION_CYCLE_DAY = "com.example.schedule5v.ACTION_CYCLE_DAY"
+        const val ACTION_TOGGLE_MODE = "com.example.schedule5v.ACTION_TOGGLE_MODE"
 
         private val dayFullNames = mapOf(
             1 to "Понедельник",
@@ -138,6 +141,15 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             7 to emptyList()
         )
 
+        private fun refreshAllWidgets(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val component = ComponentName(context, ScheduleWidgetProvider::class.java)
+            val ids = manager.getAppWidgetIds(component)
+            for (id in ids) {
+                updateAppWidget(context, manager, id)
+            }
+        }
+
         private fun mapCalendarDayToSchoolDay(calendarDay: Int): Int {
             return when (calendarDay) {
                 Calendar.MONDAY -> 1
@@ -151,6 +163,15 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        private fun nextMinuteTriggerMillis(): Long {
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.SECOND, 1)
+                set(Calendar.MILLISECOND, 0)
+                add(Calendar.MINUTE, 1)
+            }
+            return cal.timeInMillis
+        }
+
         fun scheduleMinuteTick(context: Context) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val intent = Intent(context, ScheduleWidgetProvider::class.java).apply {
@@ -162,8 +183,20 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val triggerAt = System.currentTimeMillis() + 60_000L
-            alarmManager.set(AlarmManager.RTC, triggerAt, pendingIntent)
+            val triggerAt = nextMinuteTriggerMillis()
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (alarmManager.canScheduleExactAlarms()) {
+                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pendingIntent)
+                    } else {
+                        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pendingIntent)
+                    }
+                } else {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pendingIntent)
+                }
+            } catch (_: SecurityException) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pendingIntent)
+            }
         }
 
         fun cancelMinuteTick(context: Context) {
@@ -196,6 +229,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val savedDay = prefs.getInt(KEY_SELECTED_DAY, 0)
             val activeDay = if (savedDay in 1..7) savedDay else todayDay
             val fullDayName = dayFullNames[activeDay] ?: "Понедельник"
+            val isToday = activeDay == todayDay
             val isWeekend = activeDay == 6 || activeDay == 7
             val dayLessons = lessonsByDay[activeDay].orEmpty()
 
@@ -210,13 +244,15 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 now.get(Calendar.MINUTE).toString().padStart(2, '0')
             }"
 
+            val daySuffix = if (isToday) " (Сегодня)" else ""
+
             if (mode == MODE_DEPARTURE) {
                 val leftToDeparture = DEPARTURE_MINUTES - nowMinutes
-                val headerText = "5В • $fullDayName • ВЫХОД 07:40 ↻"
+                val headerText = "5В • $fullDayName$daySuffix • ВЫХОД 07:40 ↻"
                 val badgeText = when {
-                    leftToDeparture > 0 -> "ЧЕРЕЗ $leftToDeparture МИН"
-                    departureEnabled -> "СИГНАЛ 07:40"
-                    else -> "07:40"
+                    leftToDeparture > 0 -> "ЧЕРЕЗ $leftToDeparture МИН • РЕЖИМ"
+                    departureEnabled -> "СИГНАЛ 07:40 • РЕЖИМ"
+                    else -> "07:40 • РЕЖИМ"
                 }
                 val currentLessonText = if (leftToDeparture > 0) {
                     "Выход в 07:40 • пора собираться"
@@ -253,10 +289,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.tvMoodLine, moodLineText)
                 views.setViewVisibility(R.id.tvDaySchedule, View.GONE)
             } else {
-                val isBreak = !isWeekend && activeLesson == null && prevLesson != null && nextLesson != null
-                val headerText = "5В • $fullDayName ↻"
+                val isBreak = isToday && !isWeekend && activeLesson == null && prevLesson != null && nextLesson != null
+                val headerText = "5В • $fullDayName$daySuffix ↻"
                 val badgeText = when {
                     isWeekend -> "ВЫХОДНОЙ"
+                    !isToday -> "УРОКОВ: ${dayLessons.size}"
                     activeLesson != null -> "УРОК ${activeLesson.number}"
                     isBreak -> "ПЕРЕМЕНА"
                     nextLesson != null -> "ДО УРОКА"
@@ -264,9 +301,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 }
                 val currentLessonText = when {
                     isWeekend -> "Выходной день • уроков нет"
+                    !isToday -> "Просмотр: $fullDayName • уроков: ${dayLessons.size}"
                     activeLesson != null -> {
                         val left = activeLesson.endMinutes - nowMinutes
-                        "Сейчас: ${activeLesson.number}. ${activeLesson.subject} • ещё $left мин"
+                        val nextHint = if (nextLesson != null) " • далее: ${nextLesson.subject}" else ""
+                        "Сейчас: ${activeLesson.number}. ${activeLesson.subject} • ещё $left мин$nextHint"
                     }
                     isBreak -> {
                         val leftBreak = nextLesson!!.startMinutes - nowMinutes
@@ -286,12 +325,13 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     "Суббота и воскресенье — отдых от уроков."
                 } else {
                     dayLessons.joinToString("\n") { lesson ->
-                        val mark = if (activeLesson?.number == lesson.number) "▶ " else ""
+                        val mark = if (isToday && activeLesson?.number == lesson.number) "▶ " else ""
                         "$mark${lesson.number}. ${lesson.subject} (${formatTime(lesson.startMinutes)}–${formatTime(lesson.endMinutes)})"
                     }
                 }
 
                 val progressValue = when {
+                    !isToday || isWeekend -> 0
                     activeLesson != null -> {
                         val total = (activeLesson.endMinutes - activeLesson.startMinutes).coerceAtLeast(1)
                         val elapsed = (nowMinutes - activeLesson.startMinutes).coerceIn(0, total)
@@ -329,6 +369,17 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.tvHeaderDay, cycleDayPending)
+
+            val toggleModeIntent = Intent(context, ScheduleWidgetProvider::class.java).apply {
+                action = ACTION_TOGGLE_MODE
+            }
+            val toggleModePending = PendingIntent.getBroadcast(
+                context,
+                appWidgetId * 10 + 3,
+                toggleModeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.tvStatusBadge, toggleModePending)
 
             val openIntent = Intent(context, MainActivity::class.java)
             val openPending = PendingIntent.getActivity(

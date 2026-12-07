@@ -957,8 +957,9 @@ class MainActivity : Activity() {
                     marginStart = dp(6)
                 }
                 setOnClickListener {
-                    isDone = !isDone
-                    prefs.edit().putBoolean(doneKey, isDone).apply()
+                    val nextDone = !isDone
+                    isDone = nextDone
+                    prefs.edit().putBoolean(doneKey, nextDone).apply()
                     renderLessonsForSelectedDay()
                 }
             }

@@ -23,9 +23,16 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
 import java.util.Calendar
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 
 class MainActivity : Activity() {
 
@@ -103,7 +110,7 @@ class MainActivity : Activity() {
         titleRow.addView(streakTv)
 
         val subtitleTv = TextView(this).apply {
-            text = "🌨️ iOS 27 Winter Glass · Ледяной интерфейс, выход и ИИ-разбор"
+            text = "🌨️ iOS 27 Winter Glass · GigaChat ИИ без VPN и настройка выхода"
             setTextColor(Color.parseColor("#BAE6FD"))
             textSize = 12f
             setPadding(0, dp(4), 0, 0)
@@ -640,7 +647,7 @@ class MainActivity : Activity() {
             • 🔥 Заходи каждый день, чтобы не погас огонёк серии.
             • 🧤 Тёплая одежда и выход вовремя к $depStr.
             • 🥿 Сменка, тетради и зарядка в рюкзаке.
-            • 📝 Допиши «??» в конце задания и нажми «Сохранить» — откроется пошаговый разбор.
+            • 📝 Допиши «??» в конце задания и нажми «Сохранить» — откроется разбор через GigaChat (без VPN).
             • 🔍 Используй поиск и фильтр «Только ДЗ», чтобы быстро проверять задания.
             • 🌨️ После школы — тёплый чай и спокойный вечер.
         """.trimIndent()
@@ -968,10 +975,10 @@ class MainActivity : Activity() {
 
     private fun showStepByStepGdzDialog(lesson: LessonItem, task: String) {
         val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
-        val savedKey = prefs.getString("openrouter_api_key", "").orEmpty()
+        val savedKey = prefs.getString("gigachat_auth_key", "").orEmpty()
 
         val header = TextView(this).apply {
-            text = "❄️ ИИ-Разбор · ${ScheduleWidgetProvider.subjectEmoji(lesson.subject)} ${lesson.subject}"
+            text = "❄️ GigaChat Разбор · ${ScheduleWidgetProvider.subjectEmoji(lesson.subject)} ${lesson.subject}"
             setTextColor(Color.parseColor("#7DD3FC"))
             textSize = 16f
             setTypeface(typeface, Typeface.BOLD)
@@ -992,7 +999,7 @@ class MainActivity : Activity() {
         }
 
         val keyInput = EditText(this).apply {
-            hint = "Вставь ключ OpenRouter (sk-or-...)..."
+            hint = "Вставь Authorization Key из Studio Sber..."
             setText(savedKey)
             setTextColor(Color.parseColor("#F0F9FF"))
             setHintTextColor(Color.parseColor("#64748B"))
@@ -1005,7 +1012,7 @@ class MainActivity : Activity() {
         }
 
         val aiAskBtn = Button(this).apply {
-            text = "⚡ Спросить ИИ по шагам"
+            text = "⚡ Спросить GigaChat по шагам"
             setTextColor(Color.parseColor("#F0F9FF"))
             background = winterGlassDrawable(
                 topColor = Color.parseColor("#F20284C7"),
@@ -1066,15 +1073,15 @@ class MainActivity : Activity() {
             .create()
 
         aiAskBtn.setOnClickListener {
-            val apiKey = keyInput.text.toString().trim()
-            prefs.edit().putString("openrouter_api_key", apiKey).apply()
-            if (apiKey.isEmpty()) {
-                Toast.makeText(this, "Вставь ключ OpenRouter для онлайн-разбора", Toast.LENGTH_SHORT).show()
+            val authKey = keyInput.text.toString().trim()
+            prefs.edit().putString("gigachat_auth_key", authKey).apply()
+            if (authKey.isEmpty()) {
+                Toast.makeText(this, "Вставь Authorization Key из developers.sber.ru/studio", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            stepsTv.text = "❄️ ИИ разбирает задание по шагам..."
+            stepsTv.text = "❄️ GigaChat разбирает задание по шагам (без VPN)..."
             Thread {
-                val answer = fetchOpenRouterStepByStep(apiKey, lesson.subject, task)
+                val answer = fetchGigaChatStepByStep(authKey, lesson.subject, task)
                 runOnUiThread {
                     stepsTv.text = answer
                 }
@@ -1091,21 +1098,92 @@ class MainActivity : Activity() {
             Шаг 3. Реши по действиям: выполни задание последовательно, не пропуская промежуточные шаги.
             Шаг 4. Сделай проверку: подставь ответ обратно или перескажи вывод своими словами.
 
-            ❄️ Подсказка: вставь ключ OpenRouter ниже и нажми «Спросить ИИ по шагам», чтобы получить разбор именно под это условие.
+            ❄️ Подсказка: вставь бесплатный Authorization Key из Studio Sber (developers.sber.ru/studio) — работает из России без VPN.
         """.trimIndent()
     }
 
-    private fun fetchOpenRouterStepByStep(apiKey: String, subject: String, task: String): String {
+    private fun openSberConnection(urlStr: String): HttpsURLConnection {
+        val trustAll = arrayOf<TrustManager>(object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        })
+        val sslContext = SSLContext.getInstance("TLS").apply {
+            init(null, trustAll, SecureRandom())
+        }
+        return (URL(urlStr).openConnection() as HttpsURLConnection).apply {
+            sslSocketFactory = sslContext.socketFactory
+            connectTimeout = 15000
+            readTimeout = 25000
+        }
+    }
+
+    private fun extractJsonStringField(raw: String, fieldName: String): String? {
+        val marker = "\"$fieldName\":"
+        var searchFrom = 0
+        while (true) {
+            val idx = raw.indexOf(marker, searchFrom)
+            if (idx == -1) return null
+            val firstQuote = raw.indexOf("\"", idx + marker.length)
+            if (firstQuote == -1) return null
+            var i = firstQuote + 1
+            val sb = StringBuilder()
+            while (i < raw.length) {
+                val c = raw[i]
+                if (c == '\\' && i + 1 < raw.length) {
+                    when (raw[i + 1]) {
+                        'n' -> sb.append('\n')
+                        'r' -> sb.append('\r')
+                        't' -> sb.append('\t')
+                        '"' -> sb.append('"')
+                        '\\' -> sb.append('\\')
+                        else -> sb.append(raw[i + 1])
+                    }
+                    i += 2
+                } else if (c == '"') {
+                    break
+                } else {
+                    sb.append(c)
+                    i++
+                }
+            }
+            val value = sb.toString().trim()
+            if (value.isNotEmpty()) return value
+            searchFrom = i + 1
+        }
+    }
+
+    private fun fetchGigaChatStepByStep(authKey: String, subject: String, task: String): String {
         return try {
-            val url = URL("https://openrouter.ai/api/v1/chat/completions")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            val cleanAuth = authKey.removePrefix("Basic ").trim()
+            val oauthConn = openSberConnection("https://ngw.devices.sberbank.ru:9443/api/v2/oauth").apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("RqUID", UUID.randomUUID().toString())
+                setRequestProperty("Authorization", "Basic $cleanAuth")
+                doOutput = true
+            }
+            oauthConn.outputStream.use { it.write("scope=GIGACHAT_API_PERS".toByteArray(Charsets.UTF_8)) }
+
+            val oauthCode = oauthConn.responseCode
+            val oauthStream = if (oauthCode in 200..299) oauthConn.inputStream else oauthConn.errorStream
+            val oauthRaw = BufferedReader(InputStreamReader(oauthStream, Charsets.UTF_8)).use { it.readText() }
+            oauthConn.disconnect()
+
+            if (oauthCode !in 200..299) {
+                return "Ошибка авторизации GigaChat (код $oauthCode). Проверь Authorization Key из Studio Sber."
+            }
+
+            val accessToken = extractJsonStringField(oauthRaw, "access_token")
+                ?: return "Не удалось получить access_token от GigaChat."
+
+            val chatConn = openSberConnection("https://gigachat.devices.sberbank.ru/api/v1/chat/completions").apply {
                 requestMethod = "POST"
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("Authorization", "Bearer $apiKey")
-                setRequestProperty("X-Title", "Schedule 5V")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer $accessToken")
                 doOutput = true
-                connectTimeout = 15000
-                readTimeout = 25000
             }
 
             val prompt = "Ученик 5 класса по предмету '$subject' записал домашнее задание: '$task'. " +
@@ -1116,58 +1194,22 @@ class MainActivity : Activity() {
                 .replace("\"", "\\\"")
                 .replace("\n", "\\n")
 
-            val body = """{"model":"openrouter/free","messages":[{"role":"user","content":"$escapedPrompt"}]}"""
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val body = """{"model":"GigaChat","messages":[{"role":"user","content":"$escapedPrompt"}]}"""
+            chatConn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
 
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val raw = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-            conn.disconnect()
+            val chatCode = chatConn.responseCode
+            val chatStream = if (chatCode in 200..299) chatConn.inputStream else chatConn.errorStream
+            val chatRaw = BufferedReader(InputStreamReader(chatStream, Charsets.UTF_8)).use { it.readText() }
+            chatConn.disconnect()
 
-            if (code !in 200..299) {
-                return "Не удалось получить ответ от ИИ (код $code). Проверь ключ OpenRouter и сеть/VPN."
+            if (chatCode !in 200..299) {
+                return "Ошибка ответа GigaChat (код $chatCode). Проверь остаток бесплатных токенов в кабинете."
             }
 
-            val marker = "\"content\":"
-            var searchFrom = 0
-            while (true) {
-                val idx = raw.indexOf(marker, searchFrom)
-                if (idx == -1) break
-                val firstQuote = raw.indexOf("\"", idx + marker.length)
-                if (firstQuote != -1) {
-                    var i = firstQuote + 1
-                    val sb = StringBuilder()
-                    while (i < raw.length) {
-                        val c = raw[i]
-                        if (c == '\\' && i + 1 < raw.length) {
-                            when (raw[i + 1]) {
-                                'n' -> sb.append('\n')
-                                'r' -> sb.append('\r')
-                                't' -> sb.append('\t')
-                                '"' -> sb.append('"')
-                                '\\' -> sb.append('\\')
-                                else -> sb.append(raw[i + 1])
-                            }
-                            i += 2
-                        } else if (c == '"') {
-                            break
-                        } else {
-                            sb.append(c)
-                            i++
-                        }
-                    }
-                    val text = sb.toString().trim()
-                    if (text.isNotEmpty()) {
-                        return text
-                    }
-                    searchFrom = i + 1
-                } else {
-                    break
-                }
-            }
-            "ИИ ответил, но не удалось прочитать текст ответа."
+            extractJsonStringField(chatRaw, "content")
+                ?: "GigaChat ответил, но не удалось прочитать текст ответа."
         } catch (e: Exception) {
-            "Ошибка запроса к ИИ: ${e.localizedMessage ?: "проверь сеть и VPN"}"
+            "Ошибка запроса к GigaChat: ${e.localizedMessage ?: "проверь интернет"}"
         }
     }
 

@@ -174,6 +174,15 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             refreshAllWidgets(context)
         }
 
+        fun getDayHomeworkSummary(context: Context, day: Int): String {
+            val dayLessons = lessonsByDay[day].orEmpty()
+            val items = dayLessons.mapNotNull { lesson ->
+                val hw = getHomework(context, day, lesson.number)
+                if (hw.isNotEmpty()) "• ${lesson.number}. ${lesson.subject}: $hw" else null
+            }
+            return if (items.isEmpty()) "" else "📚 ДЗ на день:\n" + items.joinToString("\n")
+        }
+
         fun refreshAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, ScheduleWidgetProvider::class.java)
@@ -280,6 +289,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             } else {
                 ""
             }
+            val dayHomeworkSummary = getDayHomeworkSummary(context, activeDay)
 
             val views = RemoteViews(context.packageName, R.layout.widget_schedule_5v)
 
@@ -336,6 +346,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.tvDepartureLine, departureLineText)
                 views.setTextViewText(R.id.tvMoodLine, moodLineText)
                 views.setViewVisibility(R.id.tvDaySchedule, View.GONE)
+                views.setViewVisibility(R.id.tvDayHomeworkSummary, View.GONE)
             } else {
                 val isBreak = isToday && !isWeekend && activeLesson == null && prevLesson != null && nextLesson != null
                 val headerText = "✦ 5В • $fullDayName$daySuffix ↻"
@@ -419,6 +430,13 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.tvMoodLine, nextOrEndLine)
                 views.setViewVisibility(R.id.tvDaySchedule, View.VISIBLE)
                 views.setTextViewText(R.id.tvDaySchedule, scheduleText)
+
+                if (dayHomeworkSummary.isNotEmpty()) {
+                    views.setViewVisibility(R.id.tvDayHomeworkSummary, View.VISIBLE)
+                    views.setTextViewText(R.id.tvDayHomeworkSummary, dayHomeworkSummary)
+                } else {
+                    views.setViewVisibility(R.id.tvDayHomeworkSummary, View.GONE)
+                }
             }
 
             views.setTextViewText(R.id.tvUpdatedAt, "Обновлено в $updatedStamp • тап по бейджу меняет режим")

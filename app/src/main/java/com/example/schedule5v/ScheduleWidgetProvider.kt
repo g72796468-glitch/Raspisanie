@@ -78,10 +78,13 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         const val PREFS_NAME = "schedule_5v_prefs"
         const val KEY_WIDGET_MODE = "widget_mode"
         const val KEY_SELECTED_DAY = "selected_day" // 0 = сегодня, 1..7 = Понедельник..Воскресенье
-        const val KEY_DEPARTURE_ENABLED = "departure_0740_enabled"
+        const val KEY_DEPARTURE_ENABLED = "departure_enabled"
+        const val KEY_DEPARTURE_MINUTES = "departure_minutes"
+        const val DEFAULT_DEPARTURE_MINUTES = 7 * 60 + 40 // 07:40
+
         const val MODE_SCHEDULE = "schedule"
         const val MODE_DEPARTURE = "departure"
-        const val DEPARTURE_MINUTES = 7 * 60 + 40 // 07:40
+
         const val ACTION_MINUTE_TICK = "com.example.schedule5v.ACTION_MINUTE_TICK"
         const val ACTION_CYCLE_DAY = "com.example.schedule5v.ACTION_CYCLE_DAY"
         const val ACTION_TOGGLE_MODE = "com.example.schedule5v.ACTION_TOGGLE_MODE"
@@ -96,7 +99,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             7 to "Воскресенье"
         )
 
-        private val lessonsByDay: Map<Int, List<WidgetLesson>> = mapOf(
+        val lessonsByDay: Map<Int, List<WidgetLesson>> = mapOf(
             1 to listOf(
                 WidgetLesson(1, "Русский язык (41к)", 8 * 60, 8 * 60 + 40),
                 WidgetLesson(2, "Классный час", 9 * 60, 9 * 60 + 40),
@@ -141,7 +144,37 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             7 to emptyList()
         )
 
-        private fun refreshAllWidgets(context: Context) {
+        fun getDayName(day: Int): String = dayFullNames[day] ?: "Понедельник"
+
+        fun getDepartureMinutes(context: Context): Int {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return prefs.getInt(KEY_DEPARTURE_MINUTES, DEFAULT_DEPARTURE_MINUTES).coerceIn(0, 23 * 60 + 59)
+        }
+
+        fun setDepartureMinutes(context: Context, minutes: Int) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putInt(KEY_DEPARTURE_MINUTES, minutes.coerceIn(0, 23 * 60 + 59)).apply()
+            refreshAllWidgets(context)
+        }
+
+        fun getHomework(context: Context, day: Int, lessonNumber: Int): String {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return prefs.getString("hw_day_${day}_lesson_$lessonNumber", "").orEmpty().trim()
+        }
+
+        fun setHomework(context: Context, day: Int, lessonNumber: Int, homework: String) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val key = "hw_day_${day}_lesson_$lessonNumber"
+            val cleaned = homework.trim()
+            if (cleaned.isEmpty()) {
+                prefs.edit().remove(key).apply()
+            } else {
+                prefs.edit().putString(key, cleaned).apply()
+            }
+            refreshAllWidgets(context)
+        }
+
+        fun refreshAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, ScheduleWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)
@@ -221,6 +254,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val mode = prefs.getString(KEY_WIDGET_MODE, MODE_SCHEDULE) ?: MODE_SCHEDULE
             val departureEnabled = prefs.getBoolean(KEY_DEPARTURE_ENABLED, true)
+            val departureMinutes = getDepartureMinutes(context)
+            val departureFormatted = formatTime(departureMinutes)
 
             val now = Calendar.getInstance()
             val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
@@ -228,7 +263,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
             val savedDay = prefs.getInt(KEY_SELECTED_DAY, 0)
             val activeDay = if (savedDay in 1..7) savedDay else todayDay
-            val fullDayName = dayFullNames[activeDay] ?: "Понедельник"
+            val fullDayName = getDayName(activeDay)
             val isToday = activeDay == todayDay
             val isWeekend = activeDay == 6 || activeDay == 7
             val dayLessons = lessonsByDay[activeDay].orEmpty()
@@ -239,42 +274,54 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val firstLesson = dayLessons.firstOrNull()
             val lastLesson = dayLessons.lastOrNull()
 
+            val focusLesson = activeLesson ?: nextLesson ?: firstLesson
+            val focusHomework = if (focusLesson != null) {
+                getHomework(context, activeDay, focusLesson.number)
+            } else {
+                ""
+            }
+
             val views = RemoteViews(context.packageName, R.layout.widget_schedule_5v)
 
             val updatedStamp = "${now.get(Calendar.HOUR_OF_DAY).toString().padStart(2, '0')}:${
                 now.get(Calendar.MINUTE).toString().padStart(2, '0')
             }"
-
             val daySuffix = if (isToday) " • Сегодня" else ""
 
             if (mode == MODE_DEPARTURE) {
-                val leftToDeparture = DEPARTURE_MINUTES - nowMinutes
-                val headerText = "✦ 5В • $fullDayName$daySuffix • ВЫХОД 07:40 ↻"
+                val leftToDeparture = departureMinutes - nowMinutes
+                val headerText = "✦ 5В • $fullDayName$daySuffix • ВЫХОД $departureFormatted ↻"
                 val badgeText = when {
                     leftToDeparture > 0 -> "СТАРТ ЧЕРЕЗ $leftToDeparture МИН"
-                    departureEnabled -> "СИГНАЛ 07:40 • ПОРА"
-                    else -> "07:40 • РЕЖИМ"
+                    departureEnabled -> "СИГНАЛ $departureFormatted • ПОРА"
+                    else -> "$departureFormatted • РЕЖИМ"
                 }
                 val currentLessonText = if (leftToDeparture > 0) {
-                    "Выход в 07:40 • собираемся без суеты"
+                    "Выход в $departureFormatted • собираемся без суеты"
                 } else {
-                    "07:40 на часах • пора вылетать в школу"
+                    "$departureFormatted на часах • пора вылетать в школу"
                 }
                 val departureLineText = if (departureEnabled) {
-                    "🚶 Выход 07:40 • пинг ВКЛ"
+                    "🚶 Выход $departureFormatted • пинг ВКЛ"
                 } else {
-                    "🚶 Выход 07:40 • пинг ВЫКЛ"
+                    "🚶 Выход $departureFormatted • пинг ВЫКЛ"
+                }
+                val firstLessonHw = if (firstLesson != null) {
+                    getHomework(context, activeDay, firstLesson.number)
+                } else {
+                    ""
                 }
                 val firstLessonInfo = if (firstLesson != null) {
-                    "1-й урок: ${firstLesson.subject} (${formatTime(firstLesson.startMinutes)})"
+                    val hwPart = if (firstLessonHw.isNotEmpty()) " • ДЗ: $firstLessonHw" else ""
+                    "1-й: ${firstLesson.subject} (${formatTime(firstLesson.startMinutes)})$hwPart"
                 } else {
                     "Сегодня полный чилл"
                 }
                 val moodLineText = "🎒 Рюкзак, сменка, ключ • $firstLessonInfo"
 
-                val progressValue = if (nowMinutes < DEPARTURE_MINUTES) {
-                    val startWindow = 6 * 60 + 30
-                    val total = (DEPARTURE_MINUTES - startWindow).coerceAtLeast(1)
+                val progressValue = if (nowMinutes < departureMinutes) {
+                    val startWindow = (departureMinutes - 70).coerceAtLeast(0)
+                    val total = (departureMinutes - startWindow).coerceAtLeast(1)
                     val elapsed = (nowMinutes - startWindow).coerceIn(0, total)
                     (elapsed * 100) / total
                 } else {
@@ -319,13 +366,21 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 }
 
                 val nextOrEndLine = when {
+                    focusHomework.isNotEmpty() && focusLesson != null ->
+                        "📝 ДЗ (${focusLesson.number}. ${focusLesson.subject}): $focusHomework"
                     isWeekend -> "🎒 Домашки нет, отдыхаем на полную"
-                    !isToday && lastLesson != null -> "🕒 Финиш дня: ${formatTime(lastLesson.endMinutes)} • тап по дню крутит дни"
-                    activeLesson != null && nextLesson != null -> "⏭ Далее: ${nextLesson.number}. ${nextLesson.subject} (${formatTime(nextLesson.startMinutes)})"
-                    activeLesson != null && lastLesson != null -> "🏁 Финал дня в ${formatTime(lastLesson.endMinutes)} (${(lastLesson.endMinutes - nowMinutes).coerceAtLeast(0)} мин)"
-                    isBreak && nextLesson != null -> "⏭ Следующий: ${nextLesson.number}. ${nextLesson.subject} в ${formatTime(nextLesson.startMinutes)}"
-                    nextLesson != null -> "🎒 Проверь рюкзак и сменку перед стартом"
-                    else -> "✨ День закрыт — свободный вечер"
+                    !isToday && lastLesson != null ->
+                        "🕒 Финиш дня: ${formatTime(lastLesson.endMinutes)} • тап по дню крутит дни"
+                    activeLesson != null && nextLesson != null ->
+                        "⏭ Далее: ${nextLesson.number}. ${nextLesson.subject} (${formatTime(nextLesson.startMinutes)})"
+                    activeLesson != null && lastLesson != null ->
+                        "🏁 Финал дня в ${formatTime(lastLesson.endMinutes)} (${(lastLesson.endMinutes - nowMinutes).coerceAtLeast(0)} мин)"
+                    isBreak && nextLesson != null ->
+                        "⏭ Следующий: ${nextLesson.number}. ${nextLesson.subject} в ${formatTime(nextLesson.startMinutes)}"
+                    nextLesson != null ->
+                        "🎒 Проверь рюкзак и сменку перед стартом"
+                    else ->
+                        "✨ День закрыт — свободный вечер"
                 }
 
                 val scheduleText = if (isWeekend) {
@@ -333,7 +388,9 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 } else {
                     dayLessons.joinToString("\n") { lesson ->
                         val mark = if (isToday && activeLesson?.number == lesson.number) "▶ " else "  "
-                        "$mark${lesson.number}. ${lesson.subject}  •  ${formatTime(lesson.startMinutes)}–${formatTime(lesson.endMinutes)}"
+                        val hw = getHomework(context, activeDay, lesson.number)
+                        val hwBadge = if (hw.isNotEmpty()) "  [ДЗ: $hw]" else ""
+                        "$mark${lesson.number}. ${lesson.subject}  •  ${formatTime(lesson.startMinutes)}–${formatTime(lesson.endMinutes)}$hwBadge"
                     }
                 }
 
@@ -400,7 +457,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
-        private fun formatTime(totalMinutes: Int): String {
+        fun formatTime(totalMinutes: Int): String {
             val h = (totalMinutes / 60).toString().padStart(2, '0')
             val m = (totalMinutes % 60).toString().padStart(2, '0')
             return "$h:$m"

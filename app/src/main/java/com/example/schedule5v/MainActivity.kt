@@ -39,44 +39,44 @@ class MainActivity : Activity() {
 
     private val scheduleByDay: Map<Int, List<LessonItem>> = mapOf(
         1 to listOf(
-            LessonItem(1, "рус.яз (41)", 8 * 60, 8 * 60 + 40),
-            LessonItem(2, "классный час", 8 * 60 + 50, 9 * 60 + 30),
-            LessonItem(3, "история (79)", 9 * 60 + 45, 10 * 60 + 25),
-            LessonItem(4, "литература (41)", 10 * 60 + 40, 11 * 60 + 20),
-            LessonItem(5, "ИЗО (75)", 11 * 60 + 35, 12 * 60 + 15),
-            LessonItem(6, "физ-ра (18)", 12 * 60 + 25, 13 * 60 + 5),
-            LessonItem(7, "биология (50)", 13 * 60 + 15, 13 * 60 + 55)
+            LessonItem(1, "РУСС (41к)", 8 * 60, 8 * 60 + 40),
+            LessonItem(2, "КЛ.Ч", 9 * 60, 9 * 60 + 40),
+            LessonItem(3, "ИСТ", 10 * 60, 10 * 60 + 40),
+            LessonItem(4, "ЛИТЕР", 11 * 60, 11 * 60 + 40),
+            LessonItem(5, "ИЗО", 12 * 60, 12 * 60 + 40),
+            LessonItem(6, "ФИЗ", 12 * 60 + 50, 13 * 60 + 30),
+            LessonItem(7, "БИОЛ (50к)", 13 * 60 + 40, 14 * 60 + 20)
         ),
         2 to listOf(
-            LessonItem(1, "рус.яз (41)", 8 * 60, 8 * 60 + 40),
-            LessonItem(2, "история (79)", 8 * 60 + 50, 9 * 60 + 30),
-            LessonItem(3, "рус.яз (41)", 9 * 60 + 45, 10 * 60 + 25),
-            LessonItem(4, "анг.яз (63,28)", 10 * 60 + 40, 11 * 60 + 20),
-            LessonItem(5, "инф.тех (74)", 11 * 60 + 35, 12 * 60 + 15),
-            LessonItem(6, "математика (49)", 12 * 60 + 25, 13 * 60 + 5)
+            LessonItem(1, "РУСС (41к)", 8 * 60, 8 * 60 + 40),
+            LessonItem(2, "ИСТОР (79к)", 9 * 60, 9 * 60 + 40),
+            LessonItem(3, "РУСС (41к)", 10 * 60, 10 * 60 + 40),
+            LessonItem(4, "АНГЛ (63к)", 11 * 60, 11 * 60 + 40),
+            LessonItem(5, "ИНФОР (74к)", 12 * 60, 12 * 60 + 40),
+            LessonItem(6, "МАТЕМ (49к)", 12 * 60 + 50, 13 * 60 + 30)
         ),
         3 to listOf(
-            LessonItem(1, "математика (49)", 8 * 60, 8 * 60 + 40),
-            LessonItem(2, "география (51)", 8 * 60 + 50, 9 * 60 + 30),
-            LessonItem(3, "труд(тех) (56,27)", 9 * 60 + 45, 10 * 60 + 25),
-            LessonItem(4, "труд(тех) (56,27)", 10 * 60 + 40, 11 * 60 + 20),
-            LessonItem(5, "история (79)", 11 * 60 + 35, 12 * 60 + 15),
-            LessonItem(6, "литература (41)", 12 * 60 + 25, 13 * 60 + 5)
+            LessonItem(1, "МАТЕМ (49к)", 8 * 60, 8 * 60 + 40),
+            LessonItem(2, "ГЕОГР (51к)", 9 * 60, 9 * 60 + 40),
+            LessonItem(3, "ТРУД (27к)", 10 * 60, 10 * 60 + 40),
+            LessonItem(4, "ТРУД (27к)", 11 * 60, 11 * 60 + 40),
+            LessonItem(5, "ИСТО (79к)", 12 * 60, 12 * 60 + 40),
+            LessonItem(6, "ЛИТЕР (41к)", 12 * 60 + 50, 13 * 60 + 30)
         ),
         4 to listOf(
-            LessonItem(1, "литература (41)", 8 * 60, 8 * 60 + 40),
-            LessonItem(2, "анг.яз (63,28)", 8 * 60 + 50, 9 * 60 + 30),
-            LessonItem(3, "рус.яз (41)", 9 * 60 + 45, 10 * 60 + 25),
-            LessonItem(4, "музыка (22)", 10 * 60 + 40, 11 * 60 + 20),
-            LessonItem(5, "математика (49)", 11 * 60 + 35, 12 * 60 + 15)
+            LessonItem(1, "ЛИТЕР (41к)", 8 * 60, 8 * 60 + 40),
+            LessonItem(2, "АНГЛ (63к)", 9 * 60, 9 * 60 + 40),
+            LessonItem(3, "РУСС (41к)", 10 * 60, 10 * 60 + 40),
+            LessonItem(4, "МУЗ (22к)", 11 * 60, 11 * 60 + 40),
+            LessonItem(5, "МАТЕМ (49к)", 12 * 60, 12 * 60 + 40)
         ),
         5 to listOf(
-            LessonItem(1, "наг.гео (75)", 8 * 60, 8 * 60 + 40),
-            LessonItem(2, "анг.яз (63,28)", 8 * 60 + 50, 9 * 60 + 30),
-            LessonItem(3, "математика (49)", 9 * 60 + 45, 10 * 60 + 25),
-            LessonItem(4, "математика (49)", 10 * 60 + 40, 11 * 60 + 20),
-            LessonItem(5, "рус.яз (41)", 11 * 60 + 35, 12 * 60 + 15),
-            LessonItem(6, "физ-ра (18)", 12 * 60 + 25, 13 * 60 + 5)
+            LessonItem(1, "НАГ.ГЕОМ (75к)", 8 * 60, 8 * 60 + 40),
+            LessonItem(2, "АНГЛ", 9 * 60, 9 * 60 + 40),
+            LessonItem(3, "МАТЕМ (49к)", 10 * 60, 10 * 60 + 40),
+            LessonItem(4, "МАТЕМ (49к)", 11 * 60, 11 * 60 + 40),
+            LessonItem(5, "РУСС (41к)", 12 * 60, 12 * 60 + 40),
+            LessonItem(6, "ФИЗ", 12 * 60 + 50, 13 * 60 + 30)
         ),
         6 to emptyList(),
         7 to emptyList()
@@ -87,6 +87,7 @@ class MainActivity : Activity() {
 
         requestNotificationPermissionIfNeeded()
         ScheduleNotifier.ensureChannel(this)
+        ScheduleWidgetProvider.scheduleMinuteTick(this)
 
         val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
         var departureEnabled = prefs.getBoolean(keyDepartureEnabled, true)
@@ -205,7 +206,7 @@ class MainActivity : Activity() {
             }
 
             for (lesson in dayLessons) {
-                val isActiveNow = isToday && currentMinutes in lesson.startMinutes..lesson.endMinutes
+                val isActiveNow = isToday && currentMinutes in lesson.startMinutes until lesson.endMinutes
                 val rowBg = if (isActiveNow) "#172554" else "#111827"
                 val titleColor = if (isActiveNow) "#7DD3FC" else "#F8FAFC"
                 val badge = if (isActiveNow) " • СЕЙЧАС" else ""
@@ -223,7 +224,7 @@ class MainActivity : Activity() {
                 lessonTitle.textSize = 16f
 
                 val lessonTime = TextView(this)
-                lessonTime.text = "$startStr —$endStr"
+                lessonTime.text = "$startStr — $endStr"
                 lessonTime.setTextColor(Color.parseColor("#94A3B8"))
                 lessonTime.textSize = 13f
                 lessonTime.setPadding(0, 4, 0, 0)
@@ -399,13 +400,13 @@ class MainActivity : Activity() {
             return "$dayName • выходной • $modeLabel"
         }
         if (!isToday) {
-            return "$dayName • уроков: ${dayLessons.size} •$modeLabel"
+            return "$dayName • уроков: ${dayLessons.size} • $modeLabel"
         }
         if (nowMinutes < departureMinutes) {
             val diff = departureMinutes - nowMinutes
-            return "Выход в 07:40 • осталось $diff мин ($modeLabel,$departureNote)"
+            return "Выход в 07:40 • осталось $diff мин ($modeLabel, $departureNote)"
         }
-        val active = dayLessons.firstOrNull { nowMinutes in it.startMinutes..it.endMinutes }
+        val active = dayLessons.firstOrNull { nowMinutes in it.startMinutes until it.endMinutes }
         if (active != null) {
             val left = active.endMinutes - nowMinutes
             return "Идёт ${active.number} урок: ${active.subject} • до звонка $left мин ($modeLabel)"
@@ -415,7 +416,7 @@ class MainActivity : Activity() {
             val wait = next.startMinutes - nowMinutes
             return "Перемена • до ${next.subject} ($wait мин, $modeLabel)"
         }
-        return "Уроки завершены • $modeLabel,$departureNote"
+        return "Уроки завершены • $modeLabel, $departureNote"
     }
 
     private fun requestNotificationPermissionIfNeeded() {

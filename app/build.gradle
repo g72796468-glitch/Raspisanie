@@ -30,12 +30,6 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
-
-    sourceSets {
-        main {
-            res.srcDirs += ['src/main/java']
-        }
-    }
 }
 
 dependencies {

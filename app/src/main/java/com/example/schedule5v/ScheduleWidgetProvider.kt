@@ -58,9 +58,21 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         const val KEY_DAY_OFFSET = "day_offset"
         const val KEY_SHOW_HW = "show_hw"
         const val KEY_HW_PREFIX = "hw_"
+        const val KEY_DEPARTURE_MIN = "departure_min"
+        const val DEFAULT_DEPARTURE_MIN = 7 * 60 + 40
 
         const val ACTION_CYCLE_DAY = "com.example.schedule5v.ACTION_CYCLE_DAY"
         const val ACTION_TOGGLE_MODE = "com.example.schedule5v.ACTION_TOGGLE_MODE"
+
+        fun formatMinutes(minutes: Int): String {
+            val safe = ((minutes % (24 * 60)) + (24 * 60)) % (24 * 60)
+            return String.format(Locale.getDefault(), "%02d:%02d", safe / 60, safe % 60)
+        }
+
+        fun getDepartureMinutes(prefs: SharedPreferences): Int {
+            val stored = prefs.getInt(KEY_DEPARTURE_MIN, DEFAULT_DEPARTURE_MIN)
+            return if (stored in 0..(24 * 60 - 1)) stored else DEFAULT_DEPARTURE_MIN
+        }
 
         fun readBooleanPref(
             prefs: SharedPreferences,
@@ -136,9 +148,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             if (dayOffset != 0) {
                 val firstStart = lessons.first().startMin
                 val lastEnd = lessons.last().endMin
-                val startStr = String.format(Locale.getDefault(), "%02d:%02d", firstStart / 60, firstStart % 60)
-                val endStr = String.format(Locale.getDefault(), "%02d:%02d", lastEnd / 60, lastEnd % 60)
-                return "🕒 Уроки $startStr–$endStr · всего ${lessons.size}"
+                return "🕒 Уроки ${formatMinutes(firstStart)}–${formatMinutes(lastEnd)} · всего ${lessons.size}"
             }
             if (activeLesson != null) {
                 val left = (activeLesson.endMin - nowMin).coerceAtLeast(0)
@@ -154,6 +164,23 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 "⏳ До конца всех уроков: ${untilEnd / 60}ч ${untilEnd % 60}м"
             } else {
                 "❄️ Все уроки на сегодня позади"
+            }
+        }
+
+        fun focusNoteLine(
+            dayOffset: Int,
+            nowMin: Int,
+            departureMin: Int,
+            lessons: List<LessonItem>,
+            hwCount: Int
+        ): String {
+            val depStr = formatMinutes(departureMin)
+            return when {
+                lessons.isEmpty() -> "❄️ Свободный день: можно спокойно разобрать ДЗ и отдохнуть"
+                dayOffset == 0 && nowMin < departureMin -> "🧤 Сборы к $depStr: проверь сменку, тетради и тёплые вещи"
+                hwCount == 0 -> "📝 ДЗ пока не записаны — тапни по расписанию, чтобы добавить"
+                hwCount < lessons.size -> "⚡ Записано ДЗ: $hwCount из ${lessons.size} — проверь оставшиеся уроки"
+                else -> "✨ Все ДЗ на день записаны ($hwCount/${lessons.size}) — отличный темп"
             }
         }
 
@@ -232,6 +259,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val dayOffset = prefs.getInt(KEY_DAY_OFFSET, 0)
             val showHw = readBooleanPref(prefs, KEY_SHOW_HW, false)
             val streak = prefs.getInt("flame_streak", 1).coerceAtLeast(1)
+            val departureMin = getDepartureMinutes(prefs)
+            val departureStr = formatMinutes(departureMin)
 
             val nowCal = Calendar.getInstance()
             val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
@@ -290,14 +319,17 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.pbLessonProgress, View.GONE)
             }
 
-            val departureMin = 7 * 60 + 40
             val departureText = if (dayOffset == 0 && nowMin < departureMin) {
                 val diff = departureMin - nowMin
-                "🧤 Выход в 07:40 · через ${diff / 60}ч ${diff % 60}м"
+                "🧤 Выход в $departureStr · через ${diff / 60}ч ${diff % 60}м"
             } else {
-                "❄️ Зимний старт 08:00 · уроков: ${lessons.size}"
+                "🧤 Выход: $departureStr · старт 08:00"
             }
             views.setTextViewText(R.id.tvDepartureLine, departureText)
+
+            val hwCount = lessons.count { item ->
+                !prefs.getString("$KEY_HW_PREFIX${targetDow}_${item.number}", "")?.trim().isNullOrEmpty()
+            }
 
             if (lessons.isEmpty()) {
                 views.setTextViewText(R.id.tvDaySchedule, "Снегопад и свободный день — отдыхаем ❄️")
@@ -318,10 +350,12 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.tvDaySchedule, lines.joinToString("\n"))
             }
 
+            views.setTextViewText(
+                R.id.tvDayFocusNote,
+                focusNoteLine(dayOffset, nowMin, departureMin, lessons, hwCount)
+            )
+
             if (showHw && lessons.isNotEmpty()) {
-                val hwCount = lessons.count { item ->
-                    !prefs.getString("$KEY_HW_PREFIX${targetDow}_${item.number}", "")?.trim().isNullOrEmpty()
-                }
                 views.setViewVisibility(R.id.tvDayHomeworkSummary, View.VISIBLE)
                 views.setTextViewText(
                     R.id.tvDayHomeworkSummary,
@@ -367,6 +401,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.tvDaySchedule, appPi)
+            views.setOnClickPendingIntent(R.id.tvDayFocusNote, appPi)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

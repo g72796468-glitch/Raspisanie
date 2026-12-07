@@ -98,4 +98,141 @@ class MainActivity : Activity() {
                         flake.xRatio = Random.nextFloat()
                     }
                 }
-                
+                invalidate()
+                handler.postDelayed(this, 33L)
+            }
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            if (snowEnabled) {
+                lastFrameMs = System.currentTimeMillis()
+                handler.post(tickRunnable)
+            }
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            handler.removeCallbacks(tickRunnable)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (!snowEnabled || width == 0 || height == 0) return
+            for (flake in flakes) {
+                val sway = sin((elapsedSec * 1.4f + flake.phase).toDouble()).toFloat() * dp(flake.driftAmpDp.toInt())
+                val cx = flake.xRatio * width + sway
+                val cy = flake.yRatio * height
+                paint.color = Color.argb(flake.alpha, 224, 242, 254)
+                canvas.drawCircle(cx, cy, dp(flake.radiusDp.toInt()).toFloat().coerceAtLeast(2f), paint)
+            }
+        }
+    }
+
+    private var selectedDayOfWeek: Int = Calendar.MONDAY
+    private var onlyWithHomework: Boolean = false
+    private var snowEnabled: Boolean = true
+    private var searchQuery: String = ""
+
+    private lateinit var snowOverlay: SnowfallOverlayView
+    private lateinit var listContainer: LinearLayout
+    private lateinit var dayButtonsContainer: LinearLayout
+    private lateinit var selectedDayHintTv: TextView
+    private lateinit var dayStatsTv: TextView
+    private lateinit var liveLessonBannerTv: TextView
+    private lateinit var streakTv: TextView
+    private lateinit var departureBtn: Button
+    private lateinit var snowToggleBtn: Button
+    private lateinit var filterHwBtn: Button
+
+    private val daysOrder = listOf(
+        Calendar.MONDAY,
+        Calendar.TUESDAY,
+        Calendar.WEDNESDAY,
+        Calendar.THURSDAY,
+        Calendar.FRIDAY
+    )
+
+    private fun nextSchoolDay(dayOfWeek: Int): Int {
+        return when (dayOfWeek) {
+            Calendar.MONDAY -> Calendar.TUESDAY
+            Calendar.TUESDAY -> Calendar.WEDNESDAY
+            Calendar.WEDNESDAY -> Calendar.THURSDAY
+            Calendar.THURSDAY -> Calendar.FRIDAY
+            else -> Calendar.MONDAY
+        }
+    }
+
+    private fun hwStorageKey(dayOfWeek: Int, lessonNumber: Int): String {
+        val targetHwDay = nextSchoolDay(dayOfWeek)
+        return "${ScheduleWidgetProvider.KEY_HW_PREFIX}${targetHwDay}_${lessonNumber}"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        snowEnabled = prefs.getBoolean("snow_enabled", true)
+
+        val todayDow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+        selectedDayOfWeek = if (todayDow in daysOrder) todayDow else Calendar.MONDAY
+
+        val frameRoot = FrameLayout(this)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = winterBackdropDrawable()
+            setPadding(dp(16), dp(22), dp(16), dp(22))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val headerCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#F2254E85"),
+                bottomColor = Color.parseColor("#FA070D1A"),
+                strokeColor = Color.parseColor("#99D6F3FF"),
+                radiusDp = 28f
+            )
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val titleTv = TextView(this).apply {
+            text = "❄️ Schedule 5V · iOS 27"
+            setTextColor(Color.parseColor("#F0F9FF"))
+            textSize = 21f
+            setTypeface(typeface, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        streakTv = TextView(this).apply {
+            setTextColor(Color.parseColor("#FDBA74"))
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#E64A1E0A"),
+                bottomColor = Color.parseColor("#E6240E05"),
+                strokeColor = Color.parseColor("#99FB923C"),
+                radiusDp = 14f
+            )
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener { showStreakInfoDialog() }
+        }
+
+        titleRow.addView(titleTv)
+        titleRow.addView(streakTv)
+
+        val subtitleTv = TextView(this).apply {
+            text = "🌨️ iOS 27 Winter Glass · ДЗ на завтра и GigaChat без VPN"
+            setTextColor(Color.parseColor("#BAE6FD"))
+            textSize = 12f
+            setPadding(0, dp(4), 0, 0)
+        }

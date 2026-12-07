@@ -159,3 +159,245 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 Calendar.FRIDAY -> 5
                 Calendar.SATURDAY -> 6
                 Calendar.SUNDAY -> 7
+                else -> 1
+            }
+        }
+
+        private fun nextMinuteTriggerMillis(): Long {
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.SECOND, 1)
+                set(Calendar.MILLISECOND, 0)
+                add(Calendar.MINUTE, 1)
+            }
+            return cal.timeInMillis
+        }
+
+        fun scheduleMinuteTick(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, ScheduleWidgetProvider::class.java).apply {
+                action = ACTION_MINUTE_TICK
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                9001,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val triggerAt = nextMinuteTriggerMillis()
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (alarmManager.canScheduleExactAlarms()) {
+                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pendingIntent)
+                    } else {
+                        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pendingIntent)
+                    }
+                } else {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pendingIntent)
+                }
+            } catch (_: SecurityException) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pendingIntent)
+            }
+        }
+
+        fun cancelMinuteTick(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, ScheduleWidgetProvider::class.java).apply {
+                action = ACTION_MINUTE_TICK
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                9001,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarmManager.cancel(pendingIntent)
+        }
+
+        fun updateAppWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int
+        ) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val mode = prefs.getString(KEY_WIDGET_MODE, MODE_SCHEDULE) ?: MODE_SCHEDULE
+            val departureEnabled = prefs.getBoolean(KEY_DEPARTURE_ENABLED, true)
+
+            val now = Calendar.getInstance()
+            val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+            val todayDay = mapCalendarDayToSchoolDay(now.get(Calendar.DAY_OF_WEEK))
+
+            val savedDay = prefs.getInt(KEY_SELECTED_DAY, 0)
+            val activeDay = if (savedDay in 1..7) savedDay else todayDay
+            val fullDayName = dayFullNames[activeDay] ?: "Понедельник"
+            val isToday = activeDay == todayDay
+            val isWeekend = activeDay == 6 || activeDay == 7
+            val dayLessons = lessonsByDay[activeDay].orEmpty()
+
+            val activeLesson = dayLessons.firstOrNull { nowMinutes in it.startMinutes until it.endMinutes }
+            val prevLesson = dayLessons.lastOrNull { it.endMinutes <= nowMinutes }
+            val nextLesson = dayLessons.firstOrNull { nowMinutes < it.startMinutes }
+            val firstLesson = dayLessons.firstOrNull()
+
+            val views = RemoteViews(context.packageName, R.layout.widget_schedule_5v)
+
+            val updatedStamp = "${now.get(Calendar.HOUR_OF_DAY).toString().padStart(2, '0')}:${
+                now.get(Calendar.MINUTE).toString().padStart(2, '0')
+            }"
+
+            val daySuffix = if (isToday) " (Сегодня)" else ""
+
+            if (mode == MODE_DEPARTURE) {
+                val leftToDeparture = DEPARTURE_MINUTES - nowMinutes
+                val headerText = "5В • $fullDayName$daySuffix • ВЫХОД 07:40 ↻"
+                val badgeText = when {
+                    leftToDeparture > 0 -> "СТАРТ ЧЕРЕЗ $leftToDeparture МИН"
+                    departureEnabled -> "СИГНАЛ 07:40 • ПОРА"
+                    else -> "07:40 • РЕЖИМ"
+                }
+                val currentLessonText = if (leftToDeparture > 0) {
+                    "Выход в 07:40 • собираемся без суеты"
+                } else {
+                    "07:40 на часах • пора вылетать в школу"
+                }
+                val departureLineText = if (departureEnabled) {
+                    "🚶 Выход 07:40 • пинг ВКЛ"
+                } else {
+                    "🚶 Выход 07:40 • пинг ВЫКЛ"
+                }
+                val firstLessonInfo = if (firstLesson != null) {
+                    "1-й урок: ${firstLesson.subject} (${formatTime(firstLesson.startMinutes)})"
+                } else {
+                    "Сегодня полный чилл"
+                }
+                val moodLineText = "🎒 Рюкзак, сменка, ключ • $firstLessonInfo"
+
+                val progressValue = if (nowMinutes < DEPARTURE_MINUTES) {
+                    val startWindow = 6 * 60 + 30
+                    val total = (DEPARTURE_MINUTES - startWindow).coerceAtLeast(1)
+                    val elapsed = (nowMinutes - startWindow).coerceIn(0, total)
+                    (elapsed * 100) / total
+                } else {
+                    100
+                }
+
+                views.setTextViewText(R.id.tvHeaderDay, headerText)
+                views.setTextViewText(R.id.tvStatusBadge, badgeText)
+                views.setTextViewText(R.id.tvCurrentLesson, currentLessonText)
+                views.setProgressBar(R.id.pbLessonProgress, 100, progressValue, false)
+                views.setViewVisibility(R.id.tvDepartureLine, View.VISIBLE)
+                views.setTextViewText(R.id.tvDepartureLine, departureLineText)
+                views.setTextViewText(R.id.tvMoodLine, moodLineText)
+                views.setViewVisibility(R.id.tvDaySchedule, View.GONE)
+            } else {
+                val isBreak = isToday && !isWeekend && activeLesson == null && prevLesson != null && nextLesson != null
+                val headerText = "5В • $fullDayName$daySuffix ↻"
+                val badgeText = when {
+                    isWeekend -> "ЧИЛЛ-ДЕНЬ"
+                    !isToday -> "ДНЕЙ: ${dayLessons.size}"
+                    activeLesson != null -> "УРОК ${activeLesson.number}"
+                    isBreak -> "ПЕРЕМЕНА • ЧИЛЛ"
+                    nextLesson != null -> "ЖДЁМ СТАРТ"
+                    else -> "УРОКИ ВСЁ"
+                }
+                val currentLessonText = when {
+                    isWeekend -> "Выходной • полный чилл, уроков нет"
+                    !isToday -> "Чекнул $fullDayName • уроков: ${dayLessons.size}"
+                    activeLesson != null -> {
+                        val left = activeLesson.endMinutes - nowMinutes
+                        val finishNote = if (left <= 5) "финишная прямая ($left мин)" else "осталось $left мин"
+                        val nextHint = if (nextLesson != null) " • далее: ${nextLesson.subject}" else ""
+                        "Вайб урока ${activeLesson.number}: ${activeLesson.subject} • $finishNote$nextHint"
+                    }
+                    isBreak -> {
+                        val leftBreak = nextLesson!!.startMinutes - nowMinutes
+                        "Перемена ($leftBreak мин) • чиллим до ${nextLesson.subject} (${formatTime(nextLesson.startMinutes)})"
+                    }
+                    nextLesson != null -> {
+                        "Скоро старт: ${nextLesson.number}. ${nextLesson.subject} в ${formatTime(nextLesson.startMinutes)}"
+                    }
+                    else -> "Уроки всё • можно выдохнуть"
+                }
+                val moodLineText = if (isWeekend) {
+                    "Тапни по дню сверху, чтобы чекнуть будни"
+                } else {
+                    "Уроков: ${dayLessons.size} • тап по дню крутит дни"
+                }
+                val scheduleText = if (isWeekend) {
+                    "Суббота и воскресенье — чиллим без домашки."
+                } else {
+                    dayLessons.joinToString("\n") { lesson ->
+                        val mark = if (isToday && activeLesson?.number == lesson.number) "▶ " else ""
+                        "$mark${lesson.number}. ${lesson.subject} (${formatTime(lesson.startMinutes)}–${formatTime(lesson.endMinutes)})"
+                    }
+                }
+
+                val progressValue = when {
+                    !isToday || isWeekend -> 0
+                    activeLesson != null -> {
+                        val total = (activeLesson.endMinutes - activeLesson.startMinutes).coerceAtLeast(1)
+                        val elapsed = (nowMinutes - activeLesson.startMinutes).coerceIn(0, total)
+                        (elapsed * 100) / total
+                    }
+                    isBreak -> {
+                        val breakStart = prevLesson!!.endMinutes
+                        val breakEnd = nextLesson!!.startMinutes
+                        val total = (breakEnd - breakStart).coerceAtLeast(1)
+                        val elapsed = (nowMinutes - breakStart).coerceIn(0, total)
+                        (elapsed * 100) / total
+                    }
+                    else -> 0
+                }
+
+                views.setTextViewText(R.id.tvHeaderDay, headerText)
+                views.setTextViewText(R.id.tvStatusBadge, badgeText)
+                views.setTextViewText(R.id.tvCurrentLesson, currentLessonText)
+                views.setProgressBar(R.id.pbLessonProgress, 100, progressValue, false)
+                views.setViewVisibility(R.id.tvDepartureLine, View.GONE)
+                views.setTextViewText(R.id.tvMoodLine, moodLineText)
+                views.setViewVisibility(R.id.tvDaySchedule, View.VISIBLE)
+                views.setTextViewText(R.id.tvDaySchedule, scheduleText)
+            }
+
+            views.setTextViewText(R.id.tvUpdatedAt, "Обновлено в $updatedStamp")
+
+            val cycleDayIntent = Intent(context, ScheduleWidgetProvider::class.java).apply {
+                action = ACTION_CYCLE_DAY
+            }
+            val cycleDayPending = PendingIntent.getBroadcast(
+                context,
+                appWidgetId * 10 + 1,
+                cycleDayIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.tvHeaderDay, cycleDayPending)
+
+            val toggleModeIntent = Intent(context, ScheduleWidgetProvider::class.java).apply {
+                action = ACTION_TOGGLE_MODE
+            }
+            val toggleModePending = PendingIntent.getBroadcast(
+                context,
+                appWidgetId * 10 + 3,
+                toggleModeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.tvStatusBadge, toggleModePending)
+
+            val openIntent = Intent(context, MainActivity::class.java)
+            val openPending = PendingIntent.getActivity(
+                context,
+                appWidgetId * 10 + 2,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.tvDaySchedule, openPending)
+
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun formatTime(totalMinutes: Int): String {
+            val h = (totalMinutes / 60).toString().padStart(2, '0')
+            val m = (totalMinutes % 60).toString().padStart(2, '0')
+            return "$h:$m"
+        }
+    }
+}

@@ -112,6 +112,15 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        fun winterMoodLine(nowMin: Int, lessonsCount: Int): String {
+            return when {
+                lessonsCount == 0 -> "❄️ Снежный выходной · тёплый плед и отдых"
+                nowMin < 8 * 60 -> "🧊 Морозное утро · собираемся в 5В"
+                nowMin in (8 * 60)..(14 * 60 + 30) -> "🌨️ Зимний учебный ритм · держим темп"
+                else -> "✨ Тихий вечер под снегопадом · время для ДЗ"
+            }
+        }
+
         fun getLessonsForDayOfWeek(dayOfWeek: Int): List<LessonItem> {
             return when (dayOfWeek) {
                 Calendar.MONDAY -> listOf(
@@ -202,6 +211,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 "❄️ 5В · ${dayFullName(targetDow)} · $relTag ↻"
             )
             views.setTextViewText(R.id.tvStatusBadge, if (showHw) "❄️ ДЗ" else "🌨️ УРОКИ")
+            views.setTextViewText(R.id.tvWinterMood, winterMoodLine(nowMin, lessons.size))
 
             val activeLesson = if (dayOffset == 0) {
                 lessons.firstOrNull { nowMin in it.startMin..it.endMin }

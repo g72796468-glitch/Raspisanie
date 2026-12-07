@@ -5,136 +5,35 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.net.HttpURLConnection
 import java.net.URL
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.Calendar
 import java.util.Locale
-import java.util.UUID
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
-import kotlin.math.sin
-import kotlin.random.Random
 
 class MainActivity : Activity() {
 
-    private data class Snowflake(
-        var xRatio: Float,
-        var yRatio: Float,
-        val radiusDp: Float,
-        val speedPerSec: Float,
-        val driftAmpDp: Float,
-        val phase: Float,
-        val alpha: Int
-    )
-
-    private inner class SnowfallOverlayView(ctx: Context) : View(ctx) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
-        private val flakes = List(34) { idx ->
-            Snowflake(
-                xRatio = Random.nextFloat(),
-                yRatio = Random.nextFloat(),
-                radiusDp = Random.nextFloat() * 2.4f + 1.4f,
-                speedPerSec = Random.nextFloat() * 0.08f + 0.045f,
-                driftAmpDp = Random.nextFloat() * 10f + 4f,
-                phase = idx * 0.65f,
-                alpha = Random.nextInt(75, 165)
-            )
-        }
-        private val handler = Handler(Looper.getMainLooper())
-        private var lastFrameMs = 0L
-        private var elapsedSec = 0f
-        var snowEnabled: Boolean = true
-            set(value) {
-                field = value
-                visibility = if (value) VISIBLE else GONE
-                if (value) {
-                    lastFrameMs = System.currentTimeMillis()
-                    handler.removeCallbacks(tickRunnable)
-                    handler.post(tickRunnable)
-                } else {
-                    handler.removeCallbacks(tickRunnable)
-                }
-            }
-
-        private val tickRunnable = object : Runnable {
-            override fun run() {
-                if (!snowEnabled) return
-                val now = System.currentTimeMillis()
-                val dt = if (lastFrameMs == 0L) 0.033f else ((now - lastFrameMs).coerceAtMost(80L)) / 1000f
-                lastFrameMs = now
-                elapsedSec += dt
-                for (flake in flakes) {
-                    flake.yRatio += flake.speedPerSec * dt
-                    if (flake.yRatio > 1.05f) {
-                        flake.yRatio = -0.05f
-                        flake.xRatio = Random.nextFloat()
-                    }
-                }
-                invalidate()
-                handler.postDelayed(this, 33L)
-            }
-        }
-
-        override fun onAttachedToWindow() {
-            super.onAttachedToWindow()
-            if (snowEnabled) {
-                lastFrameMs = System.currentTimeMillis()
-                handler.post(tickRunnable)
-            }
-        }
-
-        override fun onDetachedFromWindow() {
-            super.onDetachedFromWindow()
-            handler.removeCallbacks(tickRunnable)
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            if (!snowEnabled || width == 0 || height == 0) return
-            for (flake in flakes) {
-                val sway = sin((elapsedSec * 1.4f + flake.phase).toDouble()).toFloat() * dp(flake.driftAmpDp.toInt())
-                val cx = flake.xRatio * width + sway
-                val cy = flake.yRatio * height
-                paint.color = Color.argb(flake.alpha, 224, 242, 254)
-                canvas.drawCircle(cx, cy, dp(flake.radiusDp.toInt()).toFloat().coerceAtLeast(2f), paint)
-            }
-        }
-    }
-
     private var selectedDayOfWeek: Int = Calendar.MONDAY
+    private var hwForNextSchoolDay: Boolean = true
     private var onlyWithHomework: Boolean = false
-    private var snowEnabled: Boolean = true
     private var searchQuery: String = ""
 
-    private lateinit var snowOverlay: SnowfallOverlayView
     private lateinit var listContainer: LinearLayout
     private lateinit var dayButtonsContainer: LinearLayout
     private lateinit var selectedDayHintTv: TextView
@@ -142,7 +41,7 @@ class MainActivity : Activity() {
     private lateinit var liveLessonBannerTv: TextView
     private lateinit var streakTv: TextView
     private lateinit var departureBtn: Button
-    private lateinit var snowToggleBtn: Button
+    private lateinit var hwModeToggleBtn: Button
     private lateinit var filterHwBtn: Button
 
     private val daysOrder = listOf(
@@ -163,27 +62,34 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun targetHwDay(dayOfWeek: Int): Int {
+        return if (hwForNextSchoolDay) nextSchoolDay(dayOfWeek) else dayOfWeek
+    }
+
     private fun hwStorageKey(dayOfWeek: Int, lessonNumber: Int): String {
-        val targetHwDay = nextSchoolDay(dayOfWeek)
-        return "${ScheduleWidgetProvider.KEY_HW_PREFIX}${targetHwDay}_${lessonNumber}"
+        val hwDay = targetHwDay(dayOfWeek)
+        return "${ScheduleWidgetProvider.KEY_HW_PREFIX}${hwDay}_${lessonNumber}"
+    }
+
+    private fun hwDoneKey(dayOfWeek: Int, lessonNumber: Int): String {
+        val hwDay = targetHwDay(dayOfWeek)
+        return "hw_done_${hwDay}_${lessonNumber}"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
-        snowEnabled = prefs.getBoolean("snow_enabled", true)
+        hwForNextSchoolDay = prefs.getBoolean("hw_for_next_day", true)
 
         val todayDow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
         selectedDayOfWeek = if (todayDow in daysOrder) todayDow else Calendar.MONDAY
-
-        val frameRoot = FrameLayout(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = winterBackdropDrawable()
             setPadding(dp(16), dp(22), dp(16), dp(22))
-            layoutParams = FrameLayout.LayoutParams(
+            layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
@@ -206,7 +112,7 @@ class MainActivity : Activity() {
         }
 
         val titleTv = TextView(this).apply {
-            text = "❄️ Schedule 5V · iOS 27"
+            text = "🧊 Schedule 5V · iOS 27"
             setTextColor(Color.parseColor("#F0F9FF"))
             textSize = 21f
             setTypeface(typeface, Typeface.BOLD)
@@ -231,7 +137,7 @@ class MainActivity : Activity() {
         titleRow.addView(streakTv)
 
         val subtitleTv = TextView(this).apply {
-            text = "🌨️ iOS 27 Winter Glass · ДЗ на завтра и GigaChat без VPN"
+            text = "⚡ iOS 27 Glass · ДЗ на завтра и Алиса ИИ"
             setTextColor(Color.parseColor("#BAE6FD"))
             textSize = 12f
             setPadding(0, dp(4), 0, 0)
@@ -273,11 +179,11 @@ class MainActivity : Activity() {
                 radiusDp = 14f
             )
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.95f)
             setOnClickListener { showDepartureTimeDialog() }
         }
 
-        snowToggleBtn = Button(this).apply {
+        hwModeToggleBtn = Button(this).apply {
             setTextColor(Color.parseColor("#E0F2FE"))
             textSize = 11f
             background = winterGlassDrawable(
@@ -287,19 +193,20 @@ class MainActivity : Activity() {
                 radiusDp = 14f
             )
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f).apply {
                 marginStart = dp(6)
             }
             setOnClickListener {
-                snowEnabled = !snowEnabled
-                prefs.edit().putBoolean("snow_enabled", snowEnabled).apply()
-                snowOverlay.snowEnabled = snowEnabled
-                updateSnowButtonLabel()
+                hwForNextSchoolDay = !hwForNextSchoolDay
+                prefs.edit().putBoolean("hw_for_next_day", hwForNextSchoolDay).apply()
+                updateHwModeButtonLabel()
+                renderDayTabs()
+                renderLessonsForSelectedDay()
             }
         }
 
         val allHwBtn = Button(this).apply {
-            text = "📚 ДЗ завтра"
+            text = "📚 Сводка ДЗ"
             setTextColor(Color.parseColor("#BAE6FD"))
             textSize = 11f
             background = winterGlassDrawable(
@@ -309,14 +216,14 @@ class MainActivity : Activity() {
                 radiusDp = 14f
             )
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.95f).apply {
                 marginStart = dp(6)
             }
             setOnClickListener { showAllHomeworkForDayDialog() }
         }
 
         topActionsRow.addView(departureBtn)
-        topActionsRow.addView(snowToggleBtn)
+        topActionsRow.addView(hwModeToggleBtn)
         topActionsRow.addView(allHwBtn)
 
         selectedDayHintTv = TextView(this).apply {
@@ -380,7 +287,7 @@ class MainActivity : Activity() {
         }
 
         filterHwBtn = Button(this).apply {
-            text = "❄️ Только ДЗ"
+            text = "📌 Только ДЗ"
             setTextColor(Color.parseColor("#BAE6FD"))
             textSize = 11f
             background = winterGlassDrawable(
@@ -437,12 +344,12 @@ class MainActivity : Activity() {
                 radiusDp = 16f
             )
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.7f)
-            setOnClickListener { showWinterChecklistDialog() }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.75f)
+            setOnClickListener { showChecklistDialog() }
         }
 
         val syncBtn = Button(this).apply {
-            text = "❄️ Обновить виджет"
+            text = "🔄 Обновить виджет"
             setTextColor(Color.parseColor("#F0F9FF"))
             textSize = 12f
             setTypeface(typeface, Typeface.BOLD)
@@ -458,7 +365,7 @@ class MainActivity : Activity() {
             }
             setOnClickListener {
                 ScheduleWidgetProvider.refreshAll(this@MainActivity)
-                Toast.makeText(this@MainActivity, "❄️ Виджет обновлён", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "🔄 Виджет обновлён", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -466,31 +373,18 @@ class MainActivity : Activity() {
         bottomActionsRow.addView(syncBtn)
         root.addView(bottomActionsRow)
 
-        snowOverlay = SnowfallOverlayView(this).apply {
-            isClickable = false
-            isFocusable = false
-            snowEnabled = this@MainActivity.snowEnabled
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        frameRoot.addView(root)
-        frameRoot.addView(snowOverlay)
-
-        setContentView(frameRoot)
+        setContentView(root)
         recordDailyFlame(showToastOnIncrease = false)
         updateDepartureButtonLabel()
-        updateSnowButtonLabel()
+        updateHwModeButtonLabel()
         updateFilterButtonStyle()
         updateLiveLessonBanner()
         renderDayTabs()
         renderLessonsForSelectedDay()
     }
 
-    private fun updateSnowButtonLabel() {
-        snowToggleBtn.text = if (snowEnabled) "❄️ Снег: ВКЛ" else "🌨️ Снег: ВЫКЛ"
+    private fun updateHwModeButtonLabel() {
+        hwModeToggleBtn.text = if (hwForNextSchoolDay) "📅 ДЗ: На завтра" else "📅 ДЗ: Выб. день"
     }
 
     private fun updateLiveLessonBanner() {
@@ -505,14 +399,14 @@ class MainActivity : Activity() {
         liveLessonBannerTv.text = when {
             active != null -> {
                 val left = (active.endMin - nowMin).coerceAtLeast(0)
-                "❄️ Сейчас идёт: ${ScheduleWidgetProvider.subjectEmoji(active.subject)} ${active.subject} · осталось $left мин"
+                "⚡ Сейчас идёт: ${ScheduleWidgetProvider.subjectEmoji(active.subject)} ${active.subject} · осталось $left мин"
             }
             next != null -> {
                 val until = (next.startMin - nowMin).coerceAtLeast(0)
-                "🌨️ Следующий урок: ${ScheduleWidgetProvider.subjectEmoji(next.subject)} ${next.subject} через $until мин (${next.timeLabel.substringBefore("–")})"
+                "🕒 Следующий урок: ${ScheduleWidgetProvider.subjectEmoji(next.subject)} ${next.subject} через $until мин (${next.timeLabel.substringBefore("–")})"
             }
-            todayLessons.isEmpty() -> "❄️ Сегодня выходной — снегопад и отдых"
-            else -> "✨ Уроки на сегодня завершены · можно готовить ДЗ на завтра"
+            todayLessons.isEmpty() -> "✨ Сегодня выходной — можно спокойно подготовиться заранее"
+            else -> "✨ Уроки на сегодня завершены · время готовить ДЗ на завтра"
         }
     }
 
@@ -695,7 +589,7 @@ class MainActivity : Activity() {
             🔥 Текущая серия: $streak дн. подряд!
 
             Как удержать огонёк:
-            • Заходи в Schedule 5V или записывай ДЗ на завтра каждый день.
+            • Заходи в Schedule 5V или записывай ДЗ каждый день.
             • Если зайти на следующий день — счётчик вырастет.
             • Если пропустить целый день — серия начнётся заново с 1 дня.
         """.trimIndent()
@@ -732,7 +626,7 @@ class MainActivity : Activity() {
 
     private fun updateFilterButtonStyle() {
         if (onlyWithHomework) {
-            filterHwBtn.text = "❄️ С ДЗ: ВКЛ"
+            filterHwBtn.text = "📌 С ДЗ: ВКЛ"
             filterHwBtn.setTextColor(Color.parseColor("#F0F9FF"))
             filterHwBtn.background = winterGlassDrawable(
                 topColor = Color.parseColor("#E60284C7"),
@@ -741,7 +635,7 @@ class MainActivity : Activity() {
                 radiusDp = 14f
             )
         } else {
-            filterHwBtn.text = "❄️ Только ДЗ"
+            filterHwBtn.text = "📌 Только ДЗ"
             filterHwBtn.setTextColor(Color.parseColor("#BAE6FD"))
             filterHwBtn.background = winterGlassDrawable(
                 topColor = Color.parseColor("#B811243D"),
@@ -755,34 +649,41 @@ class MainActivity : Activity() {
     private fun updateDayStats() {
         val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
         val lessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(selectedDayOfWeek)
-        val hwDayName = ScheduleWidgetProvider.dayShortName(nextSchoolDay(selectedDayOfWeek))
+        val hwDayName = ScheduleWidgetProvider.dayShortName(targetHwDay(selectedDayOfWeek))
         val hwCount = lessons.count { lesson ->
             prefs.getString(hwStorageKey(selectedDayOfWeek, lesson.number), "").orEmpty().trim().isNotEmpty()
         }
+        val doneCount = lessons.count { lesson ->
+            val hasText = prefs.getString(hwStorageKey(selectedDayOfWeek, lesson.number), "").orEmpty().trim().isNotEmpty()
+            hasText && prefs.getBoolean(hwDoneKey(selectedDayOfWeek, lesson.number), false)
+        }
         val pct = if (lessons.isEmpty()) 0 else (hwCount * 100) / lessons.size
-        dayStatsTv.text = "🌨️ Уроков: ${lessons.size} · ДЗ на завтра ($hwDayName): $hwCount ($pct%)"
+        dayStatsTv.text = "📊 Уроков: ${lessons.size} · ДЗ ($hwDayName): $hwCount ($pct%) · Сделано: $doneCount"
     }
 
     private fun showAllHomeworkForDayDialog() {
         val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
         val lessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(selectedDayOfWeek)
-        val hwDay = nextSchoolDay(selectedDayOfWeek)
+        val hwDay = targetHwDay(selectedDayOfWeek)
         val hwDayTitle = ScheduleWidgetProvider.dayFullName(hwDay)
+        val prefixLabel = if (hwForNextSchoolDay) "на завтра" else "на день"
 
         val lines = lessons.mapNotNull { lesson ->
             val hw = prefs.getString(hwStorageKey(selectedDayOfWeek, lesson.number), "").orEmpty().trim()
             if (hw.isNotEmpty()) {
+                val isDone = prefs.getBoolean(hwDoneKey(selectedDayOfWeek, lesson.number), false)
+                val status = if (isDone) "✅" else "⬜"
                 val em = ScheduleWidgetProvider.subjectEmoji(lesson.subject)
-                "${lesson.number}. $em ${lesson.subject}: $hw"
+                "$status ${lesson.number}. $em ${lesson.subject}: $hw"
             } else {
                 null
             }
         }
 
         val summaryText = if (lines.isEmpty()) {
-            "❄️ На завтра («$hwDayTitle») пока нет записанных домашних заданий."
+            "На $prefixLabel («$hwDayTitle») пока нет записанных домашних заданий."
         } else {
-            "❄️ ДЗ на завтра («$hwDayTitle»):\n\n" + lines.joinToString("\n")
+            "ДЗ $prefixLabel («$hwDayTitle»):\n\n" + lines.joinToString("\n")
         }
 
         val box = LinearLayout(this).apply {
@@ -795,7 +696,7 @@ class MainActivity : Activity() {
             )
             setPadding(dp(18), dp(18), dp(18), dp(18))
             addView(TextView(this@MainActivity).apply {
-                text = "📚 ДЗ на завтра · $hwDayTitle"
+                text = "📚 Сводка ДЗ · $hwDayTitle"
                 setTextColor(Color.parseColor("#7DD3FC"))
                 textSize = 16f
                 setTypeface(typeface, Typeface.BOLD)
@@ -813,35 +714,35 @@ class MainActivity : Activity() {
             .setView(box)
             .setPositiveButton("Копировать") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("ДЗ на завтра 5В", summaryText))
+                cm.setPrimaryClip(ClipData.newPlainText("ДЗ 5В", summaryText))
                 Toast.makeText(this, "📋 Сводка скопирована", Toast.LENGTH_SHORT).show()
             }
-            .setNeutralButton("Очистить ДЗ завтра") { _, _ ->
+            .setNeutralButton("Очистить ДЗ") { _, _ ->
                 val editor = prefs.edit()
                 for (lesson in lessons) {
                     editor.remove(hwStorageKey(selectedDayOfWeek, lesson.number))
+                    editor.remove(hwDoneKey(selectedDayOfWeek, lesson.number))
                 }
                 editor.apply()
                 ScheduleWidgetProvider.refreshAll(this)
                 updateDayStats()
                 renderLessonsForSelectedDay()
-                Toast.makeText(this, "🧹 ДЗ на завтра очищены", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "🧹 ДЗ очищены", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Закрыть", null)
             .show()
     }
 
-    private fun showWinterChecklistDialog() {
+    private fun showChecklistDialog() {
         val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
         val depStr = ScheduleWidgetProvider.formatMinutes(ScheduleWidgetProvider.getDepartureMinutes(prefs))
         val text = """
-            ❄️ Зимний чек-лист ученика 5В:
+            🧤 Чек-лист ученика 5В:
             • 🔥 Заходи каждый день, чтобы не погас огонёк серии.
-            • 🧤 Тёплая одежда и выход вовремя к $depStr.
-            • 📚 Поля в уроках хранят ДЗ на завтра — так удобнее готовиться заранее.
-            • ⚡ Указывай точного автора и задание, нажми «ИИ-ГДЗ» или допиши «??».
-            • ❄️ Снегопад в приложении можно включать и выключать одной кнопкой.
-            • 🌨️ После школы — тёплый чай и спокойный вечер.
+            • 🧤 Выход из дома вовремя к $depStr.
+            • 📅 По умолчанию ДЗ записывается на следующий учебный день (завтра).
+            • ✅ Отмечай выполненные задания, чтобы видеть прогресс.
+            • ⚡ Указывай точного автора и задание, жми «Алиса ИИ» или дописывай «??».
         """.trimIndent()
 
         val box = LinearLayout(this).apply {
@@ -854,7 +755,7 @@ class MainActivity : Activity() {
             )
             setPadding(dp(18), dp(18), dp(18), dp(18))
             addView(TextView(this@MainActivity).apply {
-                this.text = "❄️ iOS 27 Winter · 5В"
+                text = "🧤 iOS 27 Glass · 5В"
                 setTextColor(Color.parseColor("#7DD3FC"))
                 textSize = 16f
                 setTypeface(typeface, Typeface.BOLD)
@@ -870,13 +771,14 @@ class MainActivity : Activity() {
 
         AlertDialog.Builder(this)
             .setView(box)
-            .setPositiveButton("Погнали ❄️", null)
+            .setPositiveButton("Понятно", null)
             .show()
     }
 
     private fun renderDayTabs() {
-        val hwDayShort = ScheduleWidgetProvider.dayShortName(nextSchoolDay(selectedDayOfWeek))
-        selectedDayHintTv.text = "🧊 День: ${ScheduleWidgetProvider.dayFullName(selectedDayOfWeek)} · ДЗ на завтра ($hwDayShort)"
+        val hwDayShort = ScheduleWidgetProvider.dayShortName(targetHwDay(selectedDayOfWeek))
+        val modeSuffix = if (hwForNextSchoolDay) "на завтра ($hwDayShort)" else "на день ($hwDayShort)"
+        selectedDayHintTv.text = "📅 День: ${ScheduleWidgetProvider.dayFullName(selectedDayOfWeek)} · ДЗ $modeSuffix"
         updateDayStats()
         dayButtonsContainer.removeAllViews()
         for (dow in daysOrder) {
@@ -921,7 +823,8 @@ class MainActivity : Activity() {
         listContainer.removeAllViews()
         val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
         val allLessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(selectedDayOfWeek)
-        val hwDayShort = ScheduleWidgetProvider.dayShortName(nextSchoolDay(selectedDayOfWeek))
+        val hwDayShort = ScheduleWidgetProvider.dayShortName(targetHwDay(selectedDayOfWeek))
+        val hwLabel = if (hwForNextSchoolDay) "ДЗ на завтра ($hwDayShort)" else "ДЗ ($hwDayShort)"
         updateDayStats()
 
         val q = searchQuery.lowercase(Locale.getDefault())
@@ -947,7 +850,7 @@ class MainActivity : Activity() {
                 setPadding(dp(16), dp(16), dp(16), dp(16))
             }
             emptyCard.addView(TextView(this).apply {
-                text = "❄️ Подходящих уроков не найдено — сбрось фильтр или поиск."
+                text = "Подходящих уроков не найдено — сбрось фильтр или поиск."
                 setTextColor(Color.parseColor("#BAE6FD"))
                 textSize = 13f
             })
@@ -958,7 +861,9 @@ class MainActivity : Activity() {
         for (lesson in lessons) {
             val em = ScheduleWidgetProvider.subjectEmoji(lesson.subject)
             val key = hwStorageKey(selectedDayOfWeek, lesson.number)
+            val doneKey = hwDoneKey(selectedDayOfWeek, lesson.number)
             val savedHw = prefs.getString(key, "").orEmpty()
+            var isDone = prefs.getBoolean(doneKey, false)
 
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -977,21 +882,22 @@ class MainActivity : Activity() {
 
             val topRow = TextView(this).apply {
                 val roomPart = if (lesson.roomOrNote.isNotBlank()) " · ${lesson.roomOrNote}" else ""
-                text = "❄️ ${lesson.number}. $em ${lesson.subject}$roomPart"
+                val doneMark = if (isDone && savedHw.isNotBlank()) " ✅" else ""
+                text = "${lesson.number}. $em ${lesson.subject}$roomPart$doneMark"
                 setTextColor(Color.parseColor("#F0F9FF"))
                 textSize = 15f
                 setTypeface(typeface, Typeface.BOLD)
             }
 
             val timeRow = TextView(this).apply {
-                text = "🌨️ ${lesson.timeLabel} · ДЗ на завтра ($hwDayShort)"
+                text = "${lesson.timeLabel} · $hwLabel"
                 setTextColor(Color.parseColor("#94A3B8"))
                 textSize = 12f
                 setPadding(0, dp(2), 0, dp(8))
             }
 
             val hwInput = EditText(this).apply {
-                hint = "ДЗ на завтра ($hwDayShort)... (допиши ?? для ИИ)"
+                hint = "$hwLabel... (допиши ?? для Алисы ИИ)"
                 setText(savedHw)
                 setTextColor(Color.parseColor("#E2E8F0"))
                 setHintTextColor(Color.parseColor("#64748B"))
@@ -1031,18 +937,18 @@ class MainActivity : Activity() {
                     recordDailyFlame(showToastOnIncrease = true)
                     ScheduleWidgetProvider.refreshAll(this@MainActivity)
                     updateDayStats()
-                    Toast.makeText(this@MainActivity, "❄️ ДЗ на завтра сохранено", Toast.LENGTH_SHORT).show()
-                    maybeTriggerSmartGdz(lesson, rawText)
+                    Toast.makeText(this@MainActivity, "💾 $hwLabel сохранено", Toast.LENGTH_SHORT).show()
+                    maybeTriggerSmartAlice(lesson, rawText)
                 }
             }
 
-            val templateBtn = Button(this).apply {
-                text = "⚡ Шаблон"
+            val doneBtn = Button(this).apply {
+                text = if (isDone) "✅ Готово" else "⬜ Сделать"
                 setTextColor(Color.parseColor("#E0F2FE"))
                 textSize = 11f
                 background = winterGlassDrawable(
-                    topColor = Color.parseColor("#CC173D66"),
-                    bottomColor = Color.parseColor("#CC0A1E36"),
+                    topColor = if (isDone) Color.parseColor("#CC0F5132") else Color.parseColor("#CC173D66"),
+                    bottomColor = if (isDone) Color.parseColor("#CC072B1B") else Color.parseColor("#CC0A1E36"),
                     strokeColor = Color.parseColor("#557DD3FC"),
                     radiusDp = 12f
                 )
@@ -1051,14 +957,14 @@ class MainActivity : Activity() {
                     marginStart = dp(6)
                 }
                 setOnClickListener {
-                    val tpl = subjectTemplate(lesson.subject)
-                    hwInput.setText(tpl)
-                    hwInput.setSelection(tpl.length)
+                    isDone = !isDone
+                    prefs.edit().putBoolean(doneKey, isDone).apply()
+                    renderLessonsForSelectedDay()
                 }
             }
 
-            val gdzBtn = Button(this).apply {
-                text = "⚡ ИИ-ГДЗ"
+            val aliceBtn = Button(this).apply {
+                text = "⚡ Алиса ИИ"
                 setTextColor(Color.parseColor("#BAE6FD"))
                 textSize = 12f
                 background = winterGlassDrawable(
@@ -1076,7 +982,7 @@ class MainActivity : Activity() {
                     if (currentText.isEmpty()) {
                         Toast.makeText(this@MainActivity, "Сначала впиши задание", Toast.LENGTH_SHORT).show()
                     } else {
-                        showStepByStepGdzDialog(lesson, currentText)
+                        showStepByStepAliceDialog(lesson, currentText)
                     }
                 }
             }
@@ -1089,8 +995,8 @@ class MainActivity : Activity() {
                 ).apply { topMargin = dp(6) }
             }
 
-            val addTriggerBtn = Button(this).apply {
-                text = "＋ ??"
+            val templateBtn = Button(this).apply {
+                text = "⚡ Шаблон"
                 setTextColor(Color.parseColor("#93C5FD"))
                 textSize = 11f
                 background = winterGlassDrawable(
@@ -1102,12 +1008,9 @@ class MainActivity : Activity() {
                 setPadding(dp(10), dp(7), dp(10), dp(7))
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener {
-                    val cur = hwInput.text.toString().trimEnd()
-                    if (!cur.endsWith("??")) {
-                        val updated = if (cur.isEmpty()) "??" else "$cur ??"
-                        hwInput.setText(updated)
-                        hwInput.setSelection(updated.length)
-                    }
+                    val tpl = subjectTemplate(lesson.subject)
+                    hwInput.setText(tpl)
+                    hwInput.setSelection(tpl.length)
                 }
             }
 
@@ -1154,18 +1057,19 @@ class MainActivity : Activity() {
                 }
                 setOnClickListener {
                     hwInput.setText("")
-                    prefs.edit().remove(key).apply()
+                    prefs.edit().remove(key).remove(doneKey).apply()
                     ScheduleWidgetProvider.refreshAll(this@MainActivity)
                     updateDayStats()
+                    renderLessonsForSelectedDay()
                     Toast.makeText(this@MainActivity, "🧹 ДЗ очищено", Toast.LENGTH_SHORT).show()
                 }
             }
 
             primaryRow.addView(saveBtn)
-            primaryRow.addView(templateBtn)
-            primaryRow.addView(gdzBtn)
+            primaryRow.addView(doneBtn)
+            primaryRow.addView(aliceBtn)
 
-            secondaryRow.addView(addTriggerBtn)
+            secondaryRow.addView(templateBtn)
             secondaryRow.addView(copyBtn)
             secondaryRow.addView(clearBtn)
 
@@ -1178,30 +1082,32 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun maybeTriggerSmartGdz(lesson: LessonItem, hwText: String) {
+    private fun maybeTriggerSmartAlice(lesson: LessonItem, hwText: String) {
         if (!hwText.endsWith("??")) return
         val cleanTask = hwText.removeSuffix("??").trim()
         if (cleanTask.isEmpty()) {
             Toast.makeText(this, "Напиши задание перед ??", Toast.LENGTH_SHORT).show()
             return
         }
-        showStepByStepGdzDialog(lesson, cleanTask)
+        showStepByStepAliceDialog(lesson, cleanTask)
     }
 
-    private fun showStepByStepGdzDialog(lesson: LessonItem, task: String) {
+    private fun showStepByStepAliceDialog(lesson: LessonItem, task: String) {
         val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
-        val savedKey = prefs.getString("gigachat_auth_key", "").orEmpty()
-        val hwDayName = ScheduleWidgetProvider.dayShortName(nextSchoolDay(selectedDayOfWeek))
+        val savedApiKey = prefs.getString("alice_api_key", "").orEmpty()
+        val savedFolderId = prefs.getString("alice_folder_id", "").orEmpty()
+        val hwDayName = ScheduleWidgetProvider.dayShortName(targetHwDay(selectedDayOfWeek))
+        val dayPrefix = if (hwForNextSchoolDay) "на завтра ($hwDayName)" else "($hwDayName)"
 
         val header = TextView(this).apply {
-            text = "❄️ GigaChat Разбор · ${ScheduleWidgetProvider.subjectEmoji(lesson.subject)} ${lesson.subject}"
+            text = "⚡ Алиса ИИ · ${ScheduleWidgetProvider.subjectEmoji(lesson.subject)} ${lesson.subject}"
             setTextColor(Color.parseColor("#7DD3FC"))
             textSize = 16f
             setTypeface(typeface, Typeface.BOLD)
         }
 
         val taskTv = TextView(this).apply {
-            text = "Задание на завтра ($hwDayName): $task"
+            text = "Задание $dayPrefix: $task"
             setTextColor(Color.parseColor("#F0F9FF"))
             textSize = 13f
             setPadding(0, dp(6), 0, dp(10))
@@ -1214,9 +1120,9 @@ class MainActivity : Activity() {
             setLineSpacing(dp(4).toFloat(), 1.15f)
         }
 
-        val keyInput = EditText(this).apply {
-            hint = "Вставь Authorization Key из Studio Sber..."
-            setText(savedKey)
+        val folderInput = EditText(this).apply {
+            hint = "Folder ID Яндекс Облака (b1g...)"
+            setText(savedFolderId)
             setTextColor(Color.parseColor("#F0F9FF"))
             setHintTextColor(Color.parseColor("#64748B"))
             textSize = 12f
@@ -1227,8 +1133,21 @@ class MainActivity : Activity() {
             ).apply { topMargin = dp(12) }
         }
 
+        val keyInput = EditText(this).apply {
+            hint = "API-ключ Алисы ИИ / YandexGPT..."
+            setText(savedApiKey)
+            setTextColor(Color.parseColor("#F0F9FF"))
+            setHintTextColor(Color.parseColor("#64748B"))
+            textSize = 12f
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+        }
+
         val aiAskBtn = Button(this).apply {
-            text = "⚡ Спросить GigaChat по шагам"
+            text = "⚡ Спросить Алису ИИ"
             setTextColor(Color.parseColor("#F0F9FF"))
             background = winterGlassDrawable(
                 topColor = Color.parseColor("#F20284C7"),
@@ -1243,7 +1162,7 @@ class MainActivity : Activity() {
         }
 
         val localPlanBtn = Button(this).apply {
-            text = "❄️ Офлайн-план по шагам"
+            text = "📋 Офлайн-план по шагам"
             setTextColor(Color.parseColor("#BAE6FD"))
             textSize = 12f
             background = winterGlassDrawable(
@@ -1273,6 +1192,7 @@ class MainActivity : Activity() {
             addView(header)
             addView(taskTv)
             addView(stepsTv)
+            addView(folderInput)
             addView(keyInput)
             addView(aiAskBtn)
             addView(localPlanBtn)
@@ -1289,15 +1209,21 @@ class MainActivity : Activity() {
             .create()
 
         aiAskBtn.setOnClickListener {
-            val authKey = keyInput.text.toString().trim()
-            prefs.edit().putString("gigachat_auth_key", authKey).apply()
-            if (authKey.isEmpty()) {
-                Toast.makeText(this, "Вставь Authorization Key из developers.sber.ru/studio", Toast.LENGTH_SHORT).show()
+            val apiKey = keyInput.text.toString().trim()
+            val folderId = folderInput.text.toString().trim()
+            prefs.edit()
+                .putString("alice_api_key", apiKey)
+                .putString("alice_folder_id", folderId)
+                .apply()
+
+            if (apiKey.isEmpty() || folderId.isEmpty()) {
+                Toast.makeText(this, "Укажи Folder ID и API-ключ Алисы ИИ", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            stepsTv.text = "❄️ GigaChat разбирает именно твоё задание: «$task»..."
+
+            stepsTv.text = "⚡ Алиса ИИ разбирает задание: «$task»..."
             Thread {
-                val answer = fetchGigaChatStepByStep(authKey, lesson.subject, task)
+                val answer = fetchAliceStepByStep(apiKey, folderId, lesson.subject, task)
                 runOnUiThread {
                     stepsTv.text = answer
                 }
@@ -1316,22 +1242,6 @@ class MainActivity : Activity() {
             Шаг 3. Реши по действиям: выполни шаги последовательно по заданному условию.
             Шаг 4. Сделай проверку: проверь ответ или вывод строго по этому же заданию.
         """.trimIndent()
-    }
-
-    private fun openSberConnection(urlStr: String): HttpsURLConnection {
-        val trustAll = arrayOf<TrustManager>(object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        })
-        val sslContext = SSLContext.getInstance("TLS").apply {
-            init(null, trustAll, SecureRandom())
-        }
-        return (URL(urlStr).openConnection() as HttpsURLConnection).apply {
-            sslSocketFactory = sslContext.socketFactory
-            connectTimeout = 15000
-            readTimeout = 25000
-        }
     }
 
     private fun extractJsonStringField(raw: String, fieldName: String): String? {
@@ -1377,63 +1287,58 @@ class MainActivity : Activity() {
             .replace("\r", "\\r")
     }
 
-    private fun fetchGigaChatStepByStep(authKey: String, subject: String, task: String): String {
+    private fun fetchAliceStepByStep(apiKey: String, folderId: String, subject: String, task: String): String {
         return try {
-            val cleanAuth = authKey.removePrefix("Basic ").trim()
-            val oauthConn = openSberConnection("https://ngw.devices.sberbank.ru:9443/api/v2/oauth").apply {
-                requestMethod = "POST"
-                setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("RqUID", UUID.randomUUID().toString())
-                setRequestProperty("Authorization", "Basic $cleanAuth")
-                doOutput = true
-            }
-            oauthConn.outputStream.use { it.write("scope=GIGACHAT_API_PERS".toByteArray(Charsets.UTF_8)) }
-
-            val oauthCode = oauthConn.responseCode
-            val oauthStream = if (oauthCode in 200..299) oauthConn.inputStream else oauthConn.errorStream
-            val oauthRaw = BufferedReader(InputStreamReader(oauthStream, Charsets.UTF_8)).use { it.readText() }
-            oauthConn.disconnect()
-
-            if (oauthCode !in 200..299) {
-                return "Ошибка авторизации GigaChat (код $oauthCode). Проверь Authorization Key из Studio Sber."
-            }
-
-            val accessToken = extractJsonStringField(oauthRaw, "access_token")
-                ?: return "Не удалось получить access_token от GigaChat."
-
-            val chatConn = openSberConnection("https://gigachat.devices.sberbank.ru/api/v1/chat/completions").apply {
+            val cleanKey = apiKey.removePrefix("Api-Key ").trim()
+            val conn = (URL("https://llm.api.cloud.yandex.net/foundationModels/v1/completion").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Authorization", "Bearer $accessToken")
+                setRequestProperty("Authorization", "Api-Key $cleanKey")
+                setRequestProperty("x-folder-id", folderId.trim())
+                connectTimeout = 15000
+                readTimeout = 25000
                 doOutput = true
             }
 
             val systemMsg = escapeJson(
-                "Ты помощник для ученика 5 класса. Разбирай СТРОГО то задание, автора, произведение и тему, " +
+                "Ты помощник Алиса ИИ для ученика 5 класса. Разбирай СТРОГО то задание, автора, произведение и тему, " +
                     "которые указаны в запросе. Никогда не заменяй автора на другого и не подменяй задание другим. " +
-                    "Если в задании не указан автор или номер — прямо напиши, что именно нужно уточнить. " +
-                    "Ответ оформляй по шагам: Шаг 1, Шаг 2, Шаг 3, Итоговый ответ и проверка."
+                    "Если автор или номер не указаны в задании — прямо напиши, что именно нужно уточнить. " +
+                    "Ответ давай по шагам: Шаг 1, Шаг 2, Шаг 3, Итоговый ответ и проверка."
             )
             val userMsg = escapeJson("Предмет: $subject. Задание: $task")
+            val modelUri = escapeJson("gpt://$folderId/alice/latest")
 
-            val body = """{"model":"GigaChat","messages":[{"role":"system","content":"$systemMsg"},{"role":"user","content":"$userMsg"}]}"""
-            chatConn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val body = """
+                {
+                  "modelUri": "$modelUri",
+                  "completionOptions": {
+                    "stream": false,
+                    "temperature": 0.3,
+                    "maxTokens": 1200
+                  },
+                  "messages": [
+                    {"role": "system", "text": "$systemMsg"},
+                    {"role": "user", "text": "$userMsg"}
+                  ]
+                }
+            """.trimIndent()
 
-            val chatCode = chatConn.responseCode
-            val chatStream = if (chatCode in 200..299) chatConn.inputStream else chatConn.errorStream
-            val chatRaw = BufferedReader(InputStreamReader(chatStream, Charsets.UTF_8)).use { it.readText() }
-            chatConn.disconnect()
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
 
-            if (chatCode !in 200..299) {
-                return "Ошибка ответа GigaChat (код $chatCode). Проверь остаток бесплатных токенов в кабинете."
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+            conn.disconnect()
+
+            if (code !in 200..299) {
+                return "Ошибка Алисы ИИ (код $code). Проверь API-ключ, Folder ID и доступ к модели в каталоге."
             }
 
-            extractJsonStringField(chatRaw, "content")
-                ?: "GigaChat ответил, но не удалось прочитать текст ответа."
+            extractJsonStringField(raw, "text")
+                ?: "Алиса ИИ ответила, но не удалось прочитать текст ответа."
         } catch (e: Exception) {
-            "Ошибка запроса к GigaChat: ${e.localizedMessage ?: "проверь интернет"}"
+            "Ошибка запроса к Алисе ИИ: ${e.localizedMessage ?: "проверь интернет"}"
         }
     }
 

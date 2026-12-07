@@ -5,23 +5,28 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.BufferedReader
 import java.io.InputStreamReader
-import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -33,19 +38,110 @@ import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
+import kotlin.random.Random
 
 class MainActivity : Activity() {
 
+    private data class Snowflake(
+        var xRatio: Float,
+        var yRatio: Float,
+        val radiusDp: Float,
+        val speedPerSec: Float,
+        val driftAmpDp: Float,
+        val phase: Float,
+        val alpha: Int
+    )
+
+    private inner class SnowfallOverlayView(ctx: Context) : View(ctx) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val flakes = List(34) { idx ->
+            Snowflake(
+                xRatio = Random.nextFloat(),
+                yRatio = Random.nextFloat(),
+                radiusDp = Random.nextFloat() * 2.4f + 1.4f,
+                speedPerSec = Random.nextFloat() * 0.08f + 0.045f,
+                driftAmpDp = Random.nextFloat() * 10f + 4f,
+                phase = idx * 0.65f,
+                alpha = Random.nextInt(75, 165)
+            )
+        }
+        private val handler = Handler(Looper.getMainLooper())
+        private var lastFrameMs = 0L
+        private var elapsedSec = 0f
+        var snowEnabled: Boolean = true
+            set(value) {
+                field = value
+                visibility = if (value) VISIBLE else GONE
+                if (value) {
+                    lastFrameMs = System.currentTimeMillis()
+                    handler.removeCallbacks(tickRunnable)
+                    handler.post(tickRunnable)
+                } else {
+                    handler.removeCallbacks(tickRunnable)
+                }
+            }
+
+        private val tickRunnable = object : Runnable {
+            override fun run() {
+                if (!snowEnabled) return
+                val now = System.currentTimeMillis()
+                val dt = if (lastFrameMs == 0L) 0.033f else ((now - lastFrameMs).coerceAtMost(80L)) / 1000f
+                lastFrameMs = now
+                elapsedSec += dt
+                for (flake in flakes) {
+                    flake.yRatio += flake.speedPerSec * dt
+                    if (flake.yRatio > 1.05f) {
+                        flake.yRatio = -0.05f
+                        flake.xRatio = Random.nextFloat()
+                    }
+                }
+                invalidate()
+                handler.postDelayed(this, 33L)
+            }
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            if (snowEnabled) {
+                lastFrameMs = System.currentTimeMillis()
+                handler.post(tickRunnable)
+            }
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            handler.removeCallbacks(tickRunnable)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (!snowEnabled || width == 0 || height == 0) return
+            for (flake in flakes) {
+                val sway = (kotlin.math.sin((elapsedSec * 1.4f + flake.phase).toDouble()).toFloat()) * dp(flake.driftAmpDp.toInt())
+                val cx = flake.xRatio * width + sway
+                val cy = flake.yRatio * height
+                paint.color = Color.argb(flake.alpha, 224, 242, 254)
+                canvas.drawCircle(cx, cy, dp(flake.radiusDp.toInt()).toFloat().coerceAtLeast(2f), paint)
+            }
+        }
+    }
+
     private var selectedDayOfWeek: Int = Calendar.MONDAY
     private var onlyWithHomework: Boolean = false
+    private var snowEnabled: Boolean = true
     private var searchQuery: String = ""
 
+    private lateinit var snowOverlay: SnowfallOverlayView
     private lateinit var listContainer: LinearLayout
     private lateinit var dayButtonsContainer: LinearLayout
     private lateinit var selectedDayHintTv: TextView
     private lateinit var dayStatsTv: TextView
+    private lateinit var liveLessonBannerTv: TextView
     private lateinit var streakTv: TextView
     private lateinit var departureBtn: Button
+    private lateinit var snowToggleBtn: Button
     private lateinit var filterHwBtn: Button
 
     private val daysOrder = listOf(
@@ -59,21 +155,30 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        snowEnabled = prefs.getBoolean("snow_enabled", true)
+
         val todayDow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
         selectedDayOfWeek = if (todayDow in daysOrder) todayDow else Calendar.MONDAY
+
+        val frameRoot = FrameLayout(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = winterBackdropDrawable()
             setPadding(dp(16), dp(22), dp(16), dp(22))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         }
 
         val headerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = winterGlassDrawable(
-                topColor = Color.parseColor("#F022477A"),
+                topColor = Color.parseColor("#F2254E85"),
                 bottomColor = Color.parseColor("#FA070D1A"),
-                strokeColor = Color.parseColor("#88C7EEFF"),
+                strokeColor = Color.parseColor("#99D6F3FF"),
                 radiusDp = 28f
             )
             setPadding(dp(18), dp(16), dp(18), dp(16))
@@ -110,10 +215,27 @@ class MainActivity : Activity() {
         titleRow.addView(streakTv)
 
         val subtitleTv = TextView(this).apply {
-            text = "🌨️ iOS 27 Winter Glass · GigaChat ИИ без VPN и настройка выхода"
+            text = "🌨️ iOS 27 Winter Glass · Снег, выход и GigaChat ИИ без VPN"
             setTextColor(Color.parseColor("#BAE6FD"))
             textSize = 12f
             setPadding(0, dp(4), 0, 0)
+        }
+
+        liveLessonBannerTv = TextView(this).apply {
+            setTextColor(Color.parseColor("#E0F2FE"))
+            textSize = 11f
+            setTypeface(typeface, Typeface.BOLD)
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#CC173D69"),
+                bottomColor = Color.parseColor("#CC0A1B30"),
+                strokeColor = Color.parseColor("#66BAE6FD"),
+                radiusDp = 12f
+            )
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
         }
 
         val topActionsRow = LinearLayout(this).apply {
@@ -121,7 +243,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) }
+            ).apply { topMargin = dp(10) }
         }
 
         departureBtn = Button(this).apply {
@@ -134,13 +256,12 @@ class MainActivity : Activity() {
                 strokeColor = Color.parseColor("#77BAE6FD"),
                 radiusDp = 14f
             )
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f)
             setOnClickListener { showDepartureTimeDialog() }
         }
 
-        val winterChecklistBtn = Button(this).apply {
-            text = "🧤 Чек-лист"
+        snowToggleBtn = Button(this).apply {
             setTextColor(Color.parseColor("#E0F2FE"))
             textSize = 11f
             background = winterGlassDrawable(
@@ -149,11 +270,16 @@ class MainActivity : Activity() {
                 strokeColor = Color.parseColor("#557DD3FC"),
                 radiusDp = 14f
             )
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.95f).apply {
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
                 marginStart = dp(6)
             }
-            setOnClickListener { showWinterChecklistDialog() }
+            setOnClickListener {
+                snowEnabled = !snowEnabled
+                prefs.edit().putBoolean("snow_enabled", snowEnabled).apply()
+                snowOverlay.snowEnabled = snowEnabled
+                updateSnowButtonLabel()
+            }
         }
 
         val allHwBtn = Button(this).apply {
@@ -166,15 +292,15 @@ class MainActivity : Activity() {
                 strokeColor = Color.parseColor("#5538BDF8"),
                 radiusDp = 14f
             )
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.85f).apply {
                 marginStart = dp(6)
             }
             setOnClickListener { showAllHomeworkForDayDialog() }
         }
 
         topActionsRow.addView(departureBtn)
-        topActionsRow.addView(winterChecklistBtn)
+        topActionsRow.addView(snowToggleBtn)
         topActionsRow.addView(allHwBtn)
 
         selectedDayHintTv = TextView(this).apply {
@@ -192,6 +318,7 @@ class MainActivity : Activity() {
 
         headerCard.addView(titleRow)
         headerCard.addView(subtitleTv)
+        headerCard.addView(liveLessonBannerTv)
         headerCard.addView(topActionsRow)
         headerCard.addView(selectedDayHintTv)
         headerCard.addView(dayStatsTv)
@@ -283,8 +410,8 @@ class MainActivity : Activity() {
             ).apply { topMargin = dp(10) }
         }
 
-        val nextDayBtn = Button(this).apply {
-            text = "⏭️ След. день"
+        val checklistBtn = Button(this).apply {
+            text = "🧤 Чек-лист"
             setTextColor(Color.parseColor("#E0F2FE"))
             textSize = 12f
             background = winterGlassDrawable(
@@ -295,13 +422,7 @@ class MainActivity : Activity() {
             )
             setPadding(dp(12), dp(12), dp(12), dp(12))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.7f)
-            setOnClickListener {
-                val idx = daysOrder.indexOf(selectedDayOfWeek)
-                val nextIdx = if (idx == -1) 0 else (idx + 1) % daysOrder.size
-                selectedDayOfWeek = daysOrder[nextIdx]
-                renderDayTabs()
-                renderLessonsForSelectedDay()
-            }
+            setOnClickListener { showWinterChecklistDialog() }
         }
 
         val syncBtn = Button(this).apply {
@@ -325,22 +446,77 @@ class MainActivity : Activity() {
             }
         }
 
-        bottomActionsRow.addView(nextDayBtn)
+        bottomActionsRow.addView(checklistBtn)
         bottomActionsRow.addView(syncBtn)
         root.addView(bottomActionsRow)
 
-        setContentView(root)
+        snowOverlay = SnowfallOverlayView(this).apply {
+            isClickable = false
+            isFocusable = false
+            snowEnabled = this@MainActivity.snowEnabled
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        frameRoot.addView(root)
+        frameRoot.addView(snowOverlay)
+
+        setContentView(frameRoot)
         recordDailyFlame(showToastOnIncrease = false)
         updateDepartureButtonLabel()
+        updateSnowButtonLabel()
         updateFilterButtonStyle()
+        updateLiveLessonBanner()
         renderDayTabs()
         renderLessonsForSelectedDay()
+    }
+
+    private fun updateSnowButtonLabel() {
+        snowToggleBtn.text = if (snowEnabled) "❄️ Снег: ВКЛ" else "🌨️ Снег: ВЫКЛ"
+    }
+
+    private fun updateLiveLessonBanner() {
+        val nowCal = Calendar.getInstance()
+        val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+        val todayDow = nowCal.get(Calendar.DAY_OF_WEEK)
+        val todayLessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(todayDow)
+
+        val active = todayLessons.firstOrNull { nowMin in it.startMin..it.endMin }
+        val next = if (active == null) todayLessons.firstOrNull { nowMin < it.startMin } else null
+
+        liveLessonBannerTv.text = when {
+            active != null -> {
+                val left = (active.endMin - nowMin).coerceAtLeast(0)
+                "❄️ Сейчас идёт: ${ScheduleWidgetProvider.subjectEmoji(active.subject)} ${active.subject} · осталось $left мин"
+            }
+            next != null -> {
+                val until = (next.startMin - nowMin).coerceAtLeast(0)
+                "🌨️ Следующий урок: ${ScheduleWidgetProvider.subjectEmoji(next.subject)} ${next.subject} через $until мин (${next.timeLabel.substringBefore("–")})"
+            }
+            todayLessons.isEmpty() -> "❄️ Сегодня выходной — снегопад и отдых"
+            else -> "✨ Уроки на сегодня завершены · можно спокойно готовить ДЗ"
+        }
+    }
+
+    private fun subjectTemplate(subject: String): String {
+        val s = subject.lowercase(Locale.getDefault())
+        return when {
+            "истор" in s -> "Параграф —, прочитать и ответить на вопросы"
+            "матем" in s || "алгеб" in s || "геом" in s -> "№ —, выполнить примеры и задачу"
+            "русск" in s -> "Упр. —, выучить правило"
+            "литер" in s -> "Прочитать произведение и подготовить пересказ"
+            "англ" in s || "иностр" in s -> "Слова и упр. в рабочей тетради"
+            "биол" in s || "окруж" in s || "геогр" in s -> "Параграф —, сделать краткий конспект"
+            else -> "Проверить задание по теме урока"
+        }
     }
 
     private fun updateDepartureButtonLabel() {
         val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
         val depMin = ScheduleWidgetProvider.getDepartureMinutes(prefs)
-        departureBtn.text = "🧤 Выход · ${ScheduleWidgetProvider.formatMinutes(depMin)}"
+        departureBtn.text = "🧤 ${ScheduleWidgetProvider.formatMinutes(depMin)}"
     }
 
     private fun parseTimeToMinutes(raw: String): Int? {
@@ -647,8 +823,8 @@ class MainActivity : Activity() {
             • 🔥 Заходи каждый день, чтобы не погас огонёк серии.
             • 🧤 Тёплая одежда и выход вовремя к $depStr.
             • 🥿 Сменка, тетради и зарядка в рюкзаке.
-            • 📝 Допиши «??» в конце задания и нажми «Сохранить» — откроется разбор через GigaChat (без VPN).
-            • 🔍 Используй поиск и фильтр «Только ДЗ», чтобы быстро проверять задания.
+            • ⚡ Нажми «Шаблон» или допиши «??» в конце ДЗ для разбора по шагам.
+            • ❄️ Снегопад в приложении можно включать и выключать одной кнопкой.
             • 🌨️ После школы — тёплый чай и спокойный вечер.
         """.trimIndent()
 
@@ -770,9 +946,9 @@ class MainActivity : Activity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = winterGlassDrawable(
-                    topColor = Color.parseColor("#E6162A4A"),
-                    bottomColor = Color.parseColor("#F0070C17"),
-                    strokeColor = Color.parseColor("#66BAE6FD"),
+                    topColor = Color.parseColor("#E8172C4E"),
+                    bottomColor = Color.parseColor("#F2070C17"),
+                    strokeColor = Color.parseColor("#77C7EEFF"),
                     radiusDp = 24f
                 )
                 setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -830,7 +1006,7 @@ class MainActivity : Activity() {
                     strokeColor = Color.parseColor("#557DD3FC"),
                     radiusDp = 12f
                 )
-                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setPadding(dp(10), dp(8), dp(10), dp(8))
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener {
                     val rawText = hwInput.text.toString().trim()
@@ -840,6 +1016,27 @@ class MainActivity : Activity() {
                     updateDayStats()
                     Toast.makeText(this@MainActivity, "❄️ ДЗ сохранено", Toast.LENGTH_SHORT).show()
                     maybeTriggerSmartGdz(lesson, rawText)
+                }
+            }
+
+            val templateBtn = Button(this).apply {
+                text = "⚡ Шаблон"
+                setTextColor(Color.parseColor("#E0F2FE"))
+                textSize = 11f
+                background = winterGlassDrawable(
+                    topColor = Color.parseColor("#CC173D66"),
+                    bottomColor = Color.parseColor("#CC0A1E36"),
+                    strokeColor = Color.parseColor("#557DD3FC"),
+                    radiusDp = 12f
+                )
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
+                    marginStart = dp(6)
+                }
+                setOnClickListener {
+                    val tpl = subjectTemplate(lesson.subject)
+                    hwInput.setText(tpl)
+                    hwInput.setSelection(tpl.length)
                 }
             }
 
@@ -853,9 +1050,9 @@ class MainActivity : Activity() {
                     strokeColor = Color.parseColor("#5538BDF8"),
                     radiusDp = 12f
                 )
-                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setPadding(dp(10), dp(8), dp(10), dp(8))
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = dp(8)
+                    marginStart = dp(6)
                 }
                 setOnClickListener {
                     val currentText = hwInput.text.toString().removeSuffix("??").trim()
@@ -948,6 +1145,7 @@ class MainActivity : Activity() {
             }
 
             primaryRow.addView(saveBtn)
+            primaryRow.addView(templateBtn)
             primaryRow.addView(gdzBtn)
 
             secondaryRow.addView(addTriggerBtn)
@@ -1217,8 +1415,8 @@ class MainActivity : Activity() {
         return GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
-                Color.parseColor("#132A4F"),
-                Color.parseColor("#081020"),
+                Color.parseColor("#16315C"),
+                Color.parseColor("#081224"),
                 Color.parseColor("#04060D")
             )
         )

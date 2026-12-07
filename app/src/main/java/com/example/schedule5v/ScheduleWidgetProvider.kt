@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.view.View
 import android.widget.RemoteViews
 import java.text.SimpleDateFormat
@@ -62,7 +63,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         const val ACTION_TOGGLE_MODE = "com.example.schedule5v.ACTION_TOGGLE_MODE"
 
         fun readBooleanPref(
-            prefs: android.content.SharedPreferences,
+            prefs: SharedPreferences,
             key: String,
             defaultValue: Boolean
         ): Boolean {
@@ -198,9 +199,9 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val relTag = if (dayOffset == 0) "Сегодня" else dayShortName(targetDow)
             views.setTextViewText(
                 R.id.tvHeaderDay,
-                "✦ 5В · ${dayFullName(targetDow)} · $relTag ↻"
+                "❄️ 5В · ${dayFullName(targetDow)} · $relTag ↻"
             )
-            views.setTextViewText(R.id.tvStatusBadge, if (showHw) "ДЗ" else "УРОКИ")
+            views.setTextViewText(R.id.tvStatusBadge, if (showHw) "❄️ ДЗ" else "🌨️ УРОКИ")
 
             val activeLesson = if (dayOffset == 0) {
                 lessons.firstOrNull { nowMin in it.startMin..it.endMin }
@@ -218,7 +219,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 val em = subjectEmoji(activeLesson.subject)
                 views.setTextViewText(
                     R.id.tvCurrentLesson,
-                    "▶ Сейчас $em ${activeLesson.subject} · ${left} мин"
+                    "❄️ Сейчас $em ${activeLesson.subject} · ${left} мин"
                 )
                 views.setProgressBar(R.id.pbLessonProgress, 100, pct, false)
                 views.setViewVisibility(R.id.pbLessonProgress, View.VISIBLE)
@@ -226,13 +227,13 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 val em = subjectEmoji(nextLesson.subject)
                 views.setTextViewText(
                     R.id.tvCurrentLesson,
-                    "⏳ Далее $em ${nextLesson.subject} в ${nextLesson.timeLabel.substringBefore("–")}"
+                    "🌨️ Далее $em ${nextLesson.subject} в ${nextLesson.timeLabel.substringBefore("–")}"
                 )
                 views.setViewVisibility(R.id.pbLessonProgress, View.GONE)
             } else {
                 views.setTextViewText(
                     R.id.tvCurrentLesson,
-                    if (lessons.isEmpty()) "✨ Выходной · отдыхаем" else "✅ Уроки завершены"
+                    if (lessons.isEmpty()) "❄️ Снежный выходной · отдыхаем" else "🧊 Уроки завершены · зимний вечер"
                 )
                 views.setViewVisibility(R.id.pbLessonProgress, View.GONE)
             }
@@ -240,18 +241,18 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val departureMin = 7 * 60 + 40
             val departureText = if (dayOffset == 0 && nowMin < departureMin) {
                 val diff = departureMin - nowMin
-                "🚪 Выход в 07:40 · через ${diff / 60}ч ${diff % 60}м"
+                "🧤 Выход в 07:40 · через ${diff / 60}ч ${diff % 60}м"
             } else {
-                "🏫 Старт в 08:00 · уроков: ${lessons.size}"
+                "❄️ Зимний старт 08:00 · уроков: ${lessons.size}"
             }
             views.setTextViewText(R.id.tvDepartureLine, departureText)
 
             if (lessons.isEmpty()) {
-                views.setTextViewText(R.id.tvDaySchedule, "Сегодня занятий нет — свободный день 🌙")
+                views.setTextViewText(R.id.tvDaySchedule, "Снегопад и свободный день — отдыхаем ❄️")
             } else {
                 val lines = lessons.map { item ->
                     val em = subjectEmoji(item.subject)
-                    val mark = if (activeLesson?.number == item.number) "▶ " else ""
+                    val mark = if (activeLesson?.number == item.number) "❄️ " else ""
                     val room = if (item.roomOrNote.isNotBlank()) " (${item.roomOrNote})" else ""
                     val hw = prefs.getString("$KEY_HW_PREFIX${targetDow}_${item.number}", "")?.trim().orEmpty()
                     if (showHw) {
@@ -272,7 +273,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.tvDayHomeworkSummary, View.VISIBLE)
                 views.setTextViewText(
                     R.id.tvDayHomeworkSummary,
-                    "📚 Заданий на ${dayShortName(targetDow)}: $hwCount из ${lessons.size}"
+                    "❄️ ДЗ (${dayShortName(targetDow)}): $hwCount из ${lessons.size}"
                 )
             } else {
                 views.setViewVisibility(R.id.tvDayHomeworkSummary, View.GONE)
@@ -281,7 +282,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             views.setTextViewText(
                 R.id.tvUpdatedAt,
-                "Обновлено $timeStr · тап по дню/бейджу — переключить"
+                "❄️ $timeStr · тап по дню или бейджу"
             )
 
             val cycleIntent = Intent(context, ScheduleWidgetProvider::class.java).apply {

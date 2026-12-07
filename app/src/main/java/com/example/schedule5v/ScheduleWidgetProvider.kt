@@ -112,13 +112,15 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        fun winterMoodLine(nowMin: Int, lessonsCount: Int): String {
-            return when {
-                lessonsCount == 0 -> "❄️ Снежный выходной · тёплый плед и отдых"
-                nowMin < 8 * 60 -> "🧊 Морозное утро · собираемся в 5В"
-                nowMin in (8 * 60)..(14 * 60 + 30) -> "🌨️ Зимний учебный ритм · держим темп"
-                else -> "✨ Тихий вечер под снегопадом · время для ДЗ"
+        fun winterMoodLine(nowMin: Int, lessonsCount: Int, streak: Int): String {
+            val flamePart = if (streak > 0) "🔥 $streak дн." else "🔥 1 дн."
+            val moodPart = when {
+                lessonsCount == 0 -> "❄️ Снежный выходной"
+                nowMin < 8 * 60 -> "🧊 Морозное утро"
+                nowMin in (8 * 60)..(14 * 60 + 30) -> "🌨️ Зимний ритм"
+                else -> "✨ Тихий снежный вечер"
             }
+            return "$flamePart · $moodPart"
         }
 
         fun getLessonsForDayOfWeek(dayOfWeek: Int): List<LessonItem> {
@@ -195,6 +197,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val dayOffset = prefs.getInt(KEY_DAY_OFFSET, 0)
             val showHw = readBooleanPref(prefs, KEY_SHOW_HW, false)
+            val streak = prefs.getInt("flame_streak", 1).coerceAtLeast(1)
 
             val nowCal = Calendar.getInstance()
             val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
@@ -211,7 +214,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 "❄️ 5В · ${dayFullName(targetDow)} · $relTag ↻"
             )
             views.setTextViewText(R.id.tvStatusBadge, if (showHw) "❄️ ДЗ" else "🌨️ УРОКИ")
-            views.setTextViewText(R.id.tvWinterMood, winterMoodLine(nowMin, lessons.size))
+            views.setTextViewText(R.id.tvWinterMood, winterMoodLine(nowMin, lessons.size, streak))
 
             val activeLesson = if (dayOffset == 0) {
                 lessons.firstOrNull { nowMin in it.startMin..it.endMin }

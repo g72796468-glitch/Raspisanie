@@ -863,7 +863,7 @@ class MainActivity : Activity() {
             val key = hwStorageKey(selectedDayOfWeek, lesson.number)
             val doneKey = hwDoneKey(selectedDayOfWeek, lesson.number)
             val savedHw = prefs.getString(key, "").orEmpty()
-            val doneState = prefs.getBoolean(doneKey, false)
+            var isDone = prefs.getBoolean(doneKey, false)
 
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -882,7 +882,7 @@ class MainActivity : Activity() {
 
             val topRow = TextView(this).apply {
                 val roomPart = if (lesson.roomOrNote.isNotBlank()) " · ${lesson.roomOrNote}" else ""
-                val doneMark = if (doneState && savedHw.isNotBlank()) " ✅" else ""
+                val doneMark = if (isDone && savedHw.isNotBlank()) " ✅" else ""
                 text = "${lesson.number}. $em ${lesson.subject}$roomPart$doneMark"
                 setTextColor(Color.parseColor("#F0F9FF"))
                 textSize = 15f
@@ -943,12 +943,12 @@ class MainActivity : Activity() {
             }
 
             val doneBtn = Button(this).apply {
-                text = if (doneState) "✅ Готово" else "⬜ Сделать"
+                text = if (isDone) "✅ Готово" else "⬜ Сделать"
                 setTextColor(Color.parseColor("#E0F2FE"))
                 textSize = 11f
                 background = winterGlassDrawable(
-                    topColor = if (doneState) Color.parseColor("#CC0F5132") else Color.parseColor("#CC173D66"),
-                    bottomColor = if (doneState) Color.parseColor("#CC072B1B") else Color.parseColor("#CC0A1E36"),
+                    topColor = if (isDone) Color.parseColor("#CC0F5132") else Color.parseColor("#CC173D66"),
+                    bottomColor = if (isDone) Color.parseColor("#CC072B1B") else Color.parseColor("#CC0A1E36"),
                     strokeColor = Color.parseColor("#557DD3FC"),
                     radiusDp = 12f
                 )
@@ -957,8 +957,9 @@ class MainActivity : Activity() {
                     marginStart = dp(6)
                 }
                 setOnClickListener {
-                    val currentDone = prefs.getBoolean(doneKey, false)
-                    prefs.edit().putBoolean(doneKey, !currentDone).apply()
+                    val nextDone = !isDone
+                    isDone = nextDone
+                    prefs.edit().putBoolean(doneKey, nextDone).apply()
                     renderLessonsForSelectedDay()
                 }
             }

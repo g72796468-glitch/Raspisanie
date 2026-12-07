@@ -3,6 +3,7 @@ package com.example.schedule5v
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.view.View
@@ -44,7 +45,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 refreshAll(context)
             }
             ACTION_TOGGLE_MODE -> {
-                val showHw = prefs.getBoolean(KEY_SHOW_HW, false)
+                val showHw = readBooleanPref(prefs, KEY_SHOW_HW, false)
                 prefs.edit().putBoolean(KEY_SHOW_HW, !showHw).apply()
                 refreshAll(context)
             }
@@ -60,9 +61,26 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         const val ACTION_CYCLE_DAY = "com.example.schedule5v.ACTION_CYCLE_DAY"
         const val ACTION_TOGGLE_MODE = "com.example.schedule5v.ACTION_TOGGLE_MODE"
 
+        fun readBooleanPref(
+            prefs: android.content.SharedPreferences,
+            key: String,
+            defaultValue: Boolean
+        ): Boolean {
+            return try {
+                prefs.getBoolean(key, defaultValue)
+            } catch (_: ClassCastException) {
+                val raw = prefs.getString(key, null)?.trim()?.lowercase(Locale.getDefault())
+                when (raw) {
+                    "true", "1", "yes", "on" -> true
+                    "false", "0", "no", "off" -> false
+                    else -> defaultValue
+                }
+            }
+        }
+
         fun refreshAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
-            val component = android.content.ComponentName(context, ScheduleWidgetProvider::class.java)
+            val component = ComponentName(context, ScheduleWidgetProvider::class.java)
             val ids = mgr.getAppWidgetIds(component)
             if (ids.isNotEmpty()) {
                 for (id in ids) {
@@ -87,8 +105,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 "труд" in s || "технол" in s -> "🛠️"
                 "информ" in s -> "💻"
                 "класс" in s -> "🧭"
-                "окруж" || "естеств" in s -> "🔬"
-                "обж" || "безопасн" in s -> "🛡️"
+                "окруж" in s || "естеств" in s -> "🔬"
+                "обж" in s || "безопасн" in s -> "🛡️"
                 else -> "📘"
             }
         }
@@ -166,7 +184,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         ) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val dayOffset = prefs.getInt(KEY_DAY_OFFSET, 0)
-            val showHw = prefs.getBoolean(KEY_SHOW_HW, false)
+            val showHw = readBooleanPref(prefs, KEY_SHOW_HW, false)
 
             val nowCal = Calendar.getInstance()
             val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
@@ -219,7 +237,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.pbLessonProgress, View.GONE)
             }
 
-            // Компактная строка ритма дня (без длинных переносов)
             val departureMin = 7 * 60 + 40
             val departureText = if (dayOffset == 0 && nowMin < departureMin) {
                 val diff = departureMin - nowMin
@@ -248,7 +265,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.tvDaySchedule, lines.joinToString("\n"))
             }
 
-            // Сводка ДЗ показывается только в режиме ДЗ и без дублирования вверху
             if (showHw && lessons.isNotEmpty()) {
                 val hwCount = lessons.count { item ->
                     !prefs.getString("$KEY_HW_PREFIX${targetDow}_${item.number}", "")?.trim().isNullOrEmpty()

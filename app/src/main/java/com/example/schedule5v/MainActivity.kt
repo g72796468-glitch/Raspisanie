@@ -19,13 +19,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Calendar
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
 
@@ -498,4 +493,159 @@ class MainActivity : Activity() {
                 text = preset
                 setTextColor(Color.parseColor("#E0F2FE"))
                 textSize = 11f
-                background = winterGlass
+                background = winterGlassDrawable(
+                    topColor = Color.parseColor("#11243D"),
+                    bottomColor = Color.parseColor("#0A1322"),
+                    strokeColor = Color.parseColor("#557DD3FC"),
+                    radiusDp = 10f
+                )
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index > 0) marginStart = dp(6)
+                }
+                setOnClickListener {
+                    timeInput.setText(preset)
+                }
+            }
+            presetsRow.addView(pBtn)
+        }
+        box.addView(presetsRow)
+
+        AlertDialog.Builder(this)
+            .setView(box)
+            .setPositiveButton("Сохранить") { _, _ ->
+                parseTimeToMinutes(timeInput.text.toString())?.let { newMin ->
+                    prefs.edit()
+                        .putInt(ScheduleWidgetProvider.KEY_DEPARTURE_MINUTES, newMin)
+                        .apply()
+                    updateDepartureButtonLabel()
+                    ScheduleWidgetProvider.refreshAll(this)
+                    Toast.makeText(this, "🧤 Время выхода обновлено", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
+    }
+
+    private fun winterBackdropDrawable(): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#020617"), Color.parseColor("#0F172A"))
+        )
+    }
+
+    private fun winterGlassDrawable(
+        topColor: Int,
+        bottomColor: Int,
+        strokeColor: Int,
+        radiusDp: Float
+    ): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(topColor, bottomColor)
+        ).apply {
+            cornerRadius = dp(radiusDp.toInt()).toFloat()
+            setStroke(dp(1), strokeColor)
+        }
+    }
+
+    private fun showChecklistDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("🧤 Чек-лист")
+            .setMessage("Здесь будет твой чек-лист.")
+            .setPositiveButton("ОК", null)
+            .show()
+    }
+
+    private fun showAllHomeworkForDayDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("📚 Сводка ДЗ")
+            .setMessage("Здесь будет сводка домашнего задания.")
+            .setPositiveButton("ОК", null)
+            .show()
+    }
+
+    private fun showStreakInfoDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("🔥 Стрик")
+            .setMessage("Здесь будет информация о твоей серии дней.")
+            .setPositiveButton("ОК", null)
+            .show()
+    }
+
+    private fun updateFilterButtonStyle() {
+        val color = if (onlyWithHomework) "#0284C7" else "#11243D"
+        filterHwBtn.background = winterGlassDrawable(
+            topColor = Color.parseColor(color),
+            bottomColor = Color.parseColor(color),
+            strokeColor = Color.parseColor("#557DD3FC"),
+            radiusDp = 14f
+        )
+    }
+
+    private fun renderDayTabs() {
+        dayButtonsContainer.removeAllViews()
+        for (day in daysOrder) {
+            val btn = Button(this).apply {
+                text = when (day) {
+                    Calendar.MONDAY -> "Пн"
+                    Calendar.TUESDAY -> "Вт"
+                    Calendar.WEDNESDAY -> "Ср"
+                    Calendar.THURSDAY -> "Чт"
+                    Calendar.FRIDAY -> "Пт"
+                    else -> "?"
+                }
+                setTextColor(if (day == selectedDayOfWeek) Color.WHITE else Color.parseColor("#94A3B8"))
+                textSize = 12f
+                background = winterGlassDrawable(
+                    topColor = if (day == selectedDayOfWeek) Color.parseColor("#0284C7") else Color.parseColor("#0F172A"),
+                    bottomColor = if (day == selectedDayOfWeek) Color.parseColor("#0369A1") else Color.parseColor("#020617"),
+                    strokeColor = Color.parseColor("#334155"),
+                    radiusDp = 12f
+                )
+                setOnClickListener {
+                    selectedDayOfWeek = day
+                    renderDayTabs()
+                    renderLessonsForSelectedDay()
+                }
+            }
+            dayButtonsContainer.addView(btn)
+        }
+    }
+
+    private fun renderLessonsForSelectedDay() {
+        listContainer.removeAllViews()
+        val lessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(selectedDayOfWeek)
+        
+        for (lesson in lessons) {
+            val tv = TextView(this).apply {
+                text = "${lesson.timeLabel} · ${lesson.subject}"
+                setTextColor(Color.WHITE)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            }
+            listContainer.addView(tv)
+        }
+    }
+
+    private fun recordDailyFlame(showToastOnIncrease: Boolean) {
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        val lastDate = prefs.getString("last_flame_date", "")
+        val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(java.util.Date())
+        
+        if (lastDate != todayDate) {
+            val currentStreak = prefs.getInt("flame_streak", 0)
+            prefs.edit()
+                .putString("last_flame_date", todayDate)
+                .putInt("flame_streak", currentStreak + 1)
+                .apply()
+            
+            if (showToastOnIncrease) {
+                Toast.makeText(this, "🔥 Стрик увеличен!", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}

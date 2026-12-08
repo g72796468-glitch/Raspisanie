@@ -2,8 +2,6 @@ package com.example.schedule5v
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -516,7 +514,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Сохранить") { _, _ ->
                 parseTimeToMinutes(timeInput.text.toString())?.let { newMin ->
                     prefs.edit()
-                        .putInt(ScheduleWidgetProvider.KEY_DEPARTURE_MINUTES, newMin)
+                        .putInt(ScheduleWidgetProvider.KEY_DEPARTURE_MIN, newMin)
                         .apply()
                     updateDepartureButtonLabel()
                     ScheduleWidgetProvider.refreshAll(this)
@@ -591,14 +589,7 @@ class MainActivity : Activity() {
         dayButtonsContainer.removeAllViews()
         for (day in daysOrder) {
             val btn = Button(this).apply {
-                text = when (day) {
-                    Calendar.MONDAY -> "Пн"
-                    Calendar.TUESDAY -> "Вт"
-                    Calendar.WEDNESDAY -> "Ср"
-                    Calendar.THURSDAY -> "Чт"
-                    Calendar.FRIDAY -> "Пт"
-                    else -> "?"
-                }
+                text = ScheduleWidgetProvider.dayShortName(day)
                 setTextColor(if (day == selectedDayOfWeek) Color.WHITE else Color.parseColor("#94A3B8"))
                 textSize = 12f
                 background = winterGlassDrawable(

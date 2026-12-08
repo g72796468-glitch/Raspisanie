@@ -1,205 +1,643 @@
 package com.example.schedule5v
 
-import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.widget.RemoteViews
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
 import java.util.Calendar
 import java.util.Locale
 
-data class LessonItem(
-    val number: Int,
-    val subject: String,
-    val timeLabel: String,
-    val startMin: Int,
-    val endMin: Int,
-    val roomOrNote: String = ""
-)
+class MainActivity : Activity() {
 
-class ScheduleWidgetProvider : AppWidgetProvider() {
+    private var selectedDayOfWeek: Int = Calendar.MONDAY
+    private var hwForNextSchoolDay: Boolean = true
+    private var onlyWithHomework: Boolean = false
+    private var searchQuery: String = ""
 
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray
-    ) {
-        for (appWidgetId in appWidgetIds) {
-            updateAppWidget(context, appWidgetManager, appWidgetId)
+    private lateinit var listContainer: LinearLayout
+    private lateinit var dayButtonsContainer: LinearLayout
+    private lateinit var selectedDayHintTv: TextView
+    private lateinit var dayStatsTv: TextView
+    private lateinit var liveLessonBannerTv: TextView
+    private lateinit var streakTv: TextView
+    private lateinit var departureBtn: Button
+    private lateinit var hwModeToggleBtn: Button
+    private lateinit var filterHwBtn: Button
+
+    private val daysOrder = listOf(
+        Calendar.MONDAY,
+        Calendar.TUESDAY,
+        Calendar.WEDNESDAY,
+        Calendar.THURSDAY,
+        Calendar.FRIDAY
+    )
+
+    private fun nextSchoolDay(dayOfWeek: Int): Int {
+        return when (dayOfWeek) {
+            Calendar.MONDAY -> Calendar.TUESDAY
+            Calendar.TUESDAY -> Calendar.WEDNESDAY
+            Calendar.WEDNESDAY -> Calendar.THURSDAY
+            Calendar.THURSDAY -> Calendar.FRIDAY
+            else -> Calendar.MONDAY
         }
     }
 
-    companion object {
-        const val PREFS_NAME = "schedule_5v_prefs"
-        const val KEY_HW_PREFIX = "hw_"
-        const val KEY_DEPARTURE_MIN = "departure_min"
-        const val DEFAULT_DEPARTURE_MIN = 7 * 60 + 40
+    private fun targetHwDay(dayOfWeek: Int): Int {
+        return if (hwForNextSchoolDay) nextSchoolDay(dayOfWeek) else dayOfWeek
+    }
 
-        fun getDepartureMinutes(prefs: android.content.SharedPreferences): Int {
-            return prefs.getInt(KEY_DEPARTURE_MIN, DEFAULT_DEPARTURE_MIN)
-        }
+    private fun hwStorageKey(dayOfWeek: Int, lessonNumber: Int): String {
+        val hwDay = targetHwDay(dayOfWeek)
+        return "${ScheduleWidgetProvider.KEY_HW_PREFIX}${hwDay}_${lessonNumber}"
+    }
 
-        fun formatMinutes(totalMinutes: Int): String {
-            val safe = ((totalMinutes % (24 * 60)) + (24 * 60)) % (24 * 60)
-            val h = safe / 60
-            val m = safe % 60
-            return String.format(Locale.getDefault(), "%02d:%02d", h, m)
-        }
+    private fun hwDoneKey(dayOfWeek: Int, lessonNumber: Int): String {
+        val hwDay = targetHwDay(dayOfWeek)
+        return "hw_done_${hwDay}_${lessonNumber}"
+    }
 
-        fun dayShortName(dayOfWeek: Int): String {
-            return when (dayOfWeek) {
-                Calendar.MONDAY -> "ПН"
-                Calendar.TUESDAY -> "ВТ"
-                Calendar.WEDNESDAY -> "СР"
-                Calendar.THURSDAY -> "ЧТ"
-                Calendar.FRIDAY -> "ПТ"
-                Calendar.SATURDAY -> "СБ"
-                else -> "ВС"
-            }
-        }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
 
-        fun dayFullName(dayOfWeek: Int): String {
-            return when (dayOfWeek) {
-                Calendar.MONDAY -> "Понедельник"
-                Calendar.TUESDAY -> "Вторник"
-                Calendar.WEDNESDAY -> "Среда"
-                Calendar.THURSDAY -> "Четверг"
-                Calendar.FRIDAY -> "Пятница"
-                Calendar.SATURDAY -> "Суббота"
-                else -> "Воскресенье"
-            }
-        }
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        hwForNextSchoolDay = prefs.getBoolean("hw_for_next_day", true)
 
-        fun subjectEmoji(subject: String): String {
-            val s = subject.lowercase(Locale.getDefault())
-            return when {
-                "матем" in s || "алгеб" in s || "геом" in s -> "📐"
-                "русск" in s -> "✏️"
-                "литер" in s -> "📖"
-                "истор" in s -> "🏛️"
-                "англ" in s || "иностр" in s -> "🌍"
-                "биол" in s -> "🌿"
-                "геогр" in s -> "🗺️"
-                "физ" in s -> "🏃"
-                "муз" in s -> "🎵"
-                "изо" in s -> "🎨"
-                "технолог" in s || "труд" in s -> "🛠️"
-                "информ" in s -> "💻"
-                else -> "📘"
-            }
-        }
+        val todayDow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+        selectedDayOfWeek = if (todayDow in daysOrder) todayDow else Calendar.MONDAY
 
-        fun getLessonsForDayOfWeek(dayOfWeek: Int): List<LessonItem> {
-            return when (dayOfWeek) {
-                Calendar.MONDAY -> listOf(
-                    LessonItem(1, "Математика", "08:00–08:40", 480, 520),
-                    LessonItem(2, "Русский язык", "08:50–09:30", 530, 570),
-                    LessonItem(3, "История", "09:45–10:25", 585, 625),
-                    LessonItem(4, "Литература", "10:40–11:20", 640, 680),
-                    LessonItem(5, "Английский язык", "11:30–12:10", 690, 730),
-                    LessonItem(6, "Физкультура", "12:20–13:00", 740, 780),
-                    LessonItem(7, "Классный час", "13:10–13:50", 790, 830)
-                )
-                Calendar.TUESDAY -> listOf(
-                    LessonItem(1, "Русский язык", "08:00–08:40", 480, 520),
-                    LessonItem(2, "Математика", "08:50–09:30", 530, 570),
-                    LessonItem(3, "Биология", "09:45–10:25", 585, 625),
-                    LessonItem(4, "Английский язык", "10:40–11:20", 640, 680),
-                    LessonItem(5, "География", "11:30–12:10", 690, 730),
-                    LessonItem(6, "Технология", "12:20–13:00", 740, 780)
-                )
-                Calendar.WEDNESDAY -> listOf(
-                    LessonItem(1, "Математика", "08:00–08:40", 480, 520),
-                    LessonItem(2, "Литература", "08:50–09:30", 530, 570),
-                    LessonItem(3, "Русский язык", "09:45–10:25", 585, 625),
-                    LessonItem(4, "История", "10:40–11:20", 640, 680),
-                    LessonItem(5, "Физкультура", "11:30–12:10", 690, 730),
-                    LessonItem(6, "ИЗО", "12:20–13:00", 740, 780)
-                )
-                Calendar.THURSDAY -> listOf(
-                    LessonItem(1, "Русский язык", "08:00–08:40", 480, 520),
-                    LessonItem(2, "Математика", "08:50–09:30", 530, 570),
-                    LessonItem(3, "Английский язык", "09:45–10:25", 585, 625),
-                    LessonItem(4, "Литература", "10:40–11:20", 640, 680),
-                    LessonItem(5, "География", "11:30–12:10", 690, 730),
-                    LessonItem(6, "Музыка", "12:20–13:00", 740, 780)
-                )
-                Calendar.FRIDAY -> listOf(
-                    LessonItem(1, "Математика", "08:00–08:40", 480, 520),
-                    LessonItem(2, "Русский язык", "08:50–09:30", 530, 570),
-                    LessonItem(3, "История", "09:45–10:25", 585, 625),
-                    LessonItem(4, "Биология", "10:40–11:20", 640, 680),
-                    LessonItem(5, "Физкультура", "11:30–12:10", 690, 730),
-                    LessonItem(6, "Технология", "12:20–13:00", 740, 780)
-                )
-                else -> emptyList()
-            }
-        }
-
-        fun refreshAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(
-                android.content.ComponentName(context, ScheduleWidgetProvider::class.java)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = winterBackdropDrawable()
+            setPadding(dp(16), dp(22), dp(16), dp(22))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
             )
-            for (id in ids) {
-                updateAppWidget(context, manager, id)
+        }
+
+        val headerCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#F2254E85"),
+                bottomColor = Color.parseColor("#FA070D1A"),
+                strokeColor = Color.parseColor("#99D6F3FF"),
+                radiusDp = 28f
+            )
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val titleTv = TextView(this).apply {
+            text = "🧊 Schedule 5V · iOS 27"
+            setTextColor(Color.parseColor("#F0F9FF"))
+            textSize = 21f
+            setTypeface(typeface, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        streakTv = TextView(this).apply {
+            setTextColor(Color.parseColor("#FDBA74"))
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#E64A1E0A"),
+                bottomColor = Color.parseColor("#E6240E05"),
+                strokeColor = Color.parseColor("#99FB923C"),
+                radiusDp = 14f
+            )
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener { showStreakInfoDialog() }
+        }
+
+        titleRow.addView(titleTv)
+        titleRow.addView(streakTv)
+
+        val subtitleTv = TextView(this).apply {
+            text = "⚡ iOS 27 Glass · ДЗ на завтра и Алиса ИИ"
+            setTextColor(Color.parseColor("#BAE6FD"))
+            textSize = 12f
+            setPadding(0, dp(4), 0, 0)
+        }
+
+        liveLessonBannerTv = TextView(this).apply {
+            setTextColor(Color.parseColor("#E0F2FE"))
+            textSize = 11f
+            setTypeface(typeface, Typeface.BOLD)
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#CC173D69"),
+                bottomColor = Color.parseColor("#CC0A1B30"),
+                strokeColor = Color.parseColor("#66BAE6FD"),
+                radiusDp = 12f
+            )
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+
+        val topActionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+
+        departureBtn = Button(this).apply {
+            setTextColor(Color.parseColor("#F0F9FF"))
+            textSize = 11f
+            setTypeface(typeface, Typeface.BOLD)
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#E01B4675"),
+                bottomColor = Color.parseColor("#E00D223D"),
+                strokeColor = Color.parseColor("#77BAE6FD"),
+                radiusDp = 14f
+            )
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.95f)
+            setOnClickListener { showDepartureTimeDialog() }
+        }
+
+        hwModeToggleBtn = Button(this).apply {
+            setTextColor(Color.parseColor("#E0F2FE"))
+            textSize = 11f
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#D916375E"),
+                bottomColor = Color.parseColor("#D90B1B33"),
+                strokeColor = Color.parseColor("#557DD3FC"),
+                radiusDp = 14f
+            )
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f).apply {
+                marginStart = dp(6)
+            }
+            setOnClickListener {
+                hwForNextSchoolDay = !hwForNextSchoolDay
+                prefs.edit().putBoolean("hw_for_next_day", hwForNextSchoolDay).apply()
+                updateHwModeButtonLabel()
+                renderDayTabs()
+                renderLessonsForSelectedDay()
             }
         }
 
-        fun updateAppWidget(
-            context: Context,
-            appWidgetManager: AppWidgetManager,
-            appWidgetId: Int
-        ) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val depMin = getDepartureMinutes(prefs)
-            val depLabel = formatMinutes(depMin)
+        val allHwBtn = Button(this).apply {
+            text = "📚 Сводка ДЗ"
+            setTextColor(Color.parseColor("#BAE6FD"))
+            textSize = 11f
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#D9123354"),
+                bottomColor = Color.parseColor("#D908182B"),
+                strokeColor = Color.parseColor("#5538BDF8"),
+                radiusDp = 14f
+            )
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.95f).apply {
+                marginStart = dp(6)
+            }
+            setOnClickListener { showAllHomeworkForDayDialog() }
+        }
 
-            val cal = Calendar.getInstance()
-            val todayDow = cal.get(Calendar.DAY_OF_WEEK)
-            val displayDow = if (todayDow in listOf(
-                    Calendar.MONDAY,
-                    Calendar.TUESDAY,
-                    Calendar.WEDNESDAY,
-                    Calendar.THURSDAY,
-                    Calendar.FRIDAY
+        topActionsRow.addView(departureBtn)
+        topActionsRow.addView(hwModeToggleBtn)
+        topActionsRow.addView(allHwBtn)
+
+        selectedDayHintTv = TextView(this).apply {
+            setTextColor(Color.parseColor("#7DD3FC"))
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(10), 0, 0)
+        }
+
+        dayStatsTv = TextView(this).apply {
+            setTextColor(Color.parseColor("#BAE6FD"))
+            textSize = 11f
+            setPadding(0, dp(2), 0, 0)
+        }
+
+        headerCard.addView(titleRow)
+        headerCard.addView(subtitleTv)
+        headerCard.addView(liveLessonBannerTv)
+        headerCard.addView(topActionsRow)
+        headerCard.addView(selectedDayHintTv)
+        headerCard.addView(dayStatsTv)
+        root.addView(headerCard)
+
+        dayButtonsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(8))
+        }
+        root.addView(dayButtonsContainer)
+
+        val filterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+        }
+
+        val searchInput = EditText(this).apply {
+            hint = "🔍 Поиск по предмету или ДЗ..."
+            setTextColor(Color.parseColor("#F0F9FF"))
+            setHintTextColor(Color.parseColor("#64748B"))
+            textSize = 12f
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#CC0E1C33"),
+                bottomColor = Color.parseColor("#E0060A14"),
+                strokeColor = Color.parseColor("#557DD3FC"),
+                radiusDp = 14f
+            )
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchQuery = s?.toString()?.trim().orEmpty()
+                    renderLessonsForSelectedDay()
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+        }
+
+        filterHwBtn = Button(this).apply {
+            text = "📌 Только ДЗ"
+            setTextColor(Color.parseColor("#BAE6FD"))
+            textSize = 11f
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#C211243D"),
+                bottomColor = Color.parseColor("#C2081120"),
+                strokeColor = Color.parseColor("#557DD3FC"),
+                radiusDp = 14f
+            )
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.85f).apply {
+                marginStart = dp(8)
+            }
+            setOnClickListener {
+                onlyWithHomework = !onlyWithHomework
+                updateFilterButtonStyle()
+                renderLessonsForSelectedDay()
+            }
+        }
+
+        filterRow.addView(searchInput)
+        filterRow.addView(filterHwBtn)
+        root.addView(filterRow)
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        }
+
+        listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        scroll.addView(listContainer)
+        root.addView(scroll)
+
+        val bottomActionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+
+        val checklistBtn = Button(this).apply {
+            text = "🧤 Чек-лист"
+            setTextColor(Color.parseColor("#E0F2FE"))
+            textSize = 12f
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#D916385E"),
+                bottomColor = Color.parseColor("#D90A192E"),
+                strokeColor = Color.parseColor("#667DD3FC"),
+                radiusDp = 16f
+            )
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.75f)
+            setOnClickListener { showChecklistDialog() }
+        }
+
+        val syncBtn = Button(this).apply {
+            text = "🔄 Обновить виджет"
+            setTextColor(Color.parseColor("#F0F9FF"))
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#F20284C7"),
+                bottomColor = Color.parseColor("#F20369A1"),
+                strokeColor = Color.parseColor("#99BAE6FD"),
+                radiusDp = 16f
+            )
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(8)
+            }
+            setOnClickListener {
+                ScheduleWidgetProvider.refreshAll(this@MainActivity)
+                Toast.makeText(this@MainActivity, "🔄 Виджет обновлён", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        bottomActionsRow.addView(checklistBtn)
+        bottomActionsRow.addView(syncBtn)
+        root.addView(bottomActionsRow)
+
+        setContentView(root)
+        recordDailyFlame(showToastOnIncrease = false)
+        updateDepartureButtonLabel()
+        updateHwModeButtonLabel()
+        updateFilterButtonStyle()
+        updateLiveLessonBanner()
+        renderDayTabs()
+        renderLessonsForSelectedDay()
+    }
+
+    private fun updateHwModeButtonLabel() {
+        hwModeToggleBtn.text = if (hwForNextSchoolDay) "📅 ДЗ: На завтра" else "📅 ДЗ: Выб. день"
+    }
+
+    private fun updateLiveLessonBanner() {
+        val nowCal = Calendar.getInstance()
+        val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+        val todayDow = nowCal.get(Calendar.DAY_OF_WEEK)
+        val todayLessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(todayDow)
+
+        val active = todayLessons.firstOrNull { nowMin in it.startMin..it.endMin }
+        val next = if (active == null) todayLessons.firstOrNull { nowMin < it.startMin } else null
+
+        liveLessonBannerTv.text = when {
+            active != null -> {
+                val left = (active.endMin - nowMin).coerceAtLeast(0)
+                "⚡ Сейчас идёт: ${ScheduleWidgetProvider.subjectEmoji(active.subject)} ${active.subject} · осталось $left мин"
+            }
+            next != null -> {
+                val until = (next.startMin - nowMin).coerceAtLeast(0)
+                "🕒 Следующий урок: ${ScheduleWidgetProvider.subjectEmoji(next.subject)} ${next.subject} через $until мин (${next.timeLabel.substringBefore("–")})"
+            }
+            todayLessons.isEmpty() -> "✨ Сегодня выходной — можно спокойно подготовиться заранее"
+            else -> "✨ Уроки на сегодня завершены · время готовить ДЗ на завтра"
+        }
+    }
+
+    private fun subjectTemplate(subject: String): String {
+        val s = subject.lowercase(Locale.getDefault())
+        return when {
+            "истор" in s -> "Параграф —, прочитать и ответить на вопросы"
+            "матем" in s || "алгеб" in s || "геом" in s -> "№ —, выполнить примеры и задачу"
+            "русск" in s -> "Упр. —, выучить правило"
+            "литер" in s -> "Автор — произведение, прочитать и подготовить пересказ"
+            "англ" in s || "иностр" in s -> "Слова и упр. в рабочей тетради"
+            "биол" in s || "окруж" in s || "геогр" in s -> "Параграф —, сделать краткий конспект"
+            else -> "Проверить задание по теме урока"
+        }
+    }
+
+    private fun updateDepartureButtonLabel() {
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        val depMin = ScheduleWidgetProvider.getDepartureMinutes(prefs)
+        departureBtn.text = "🧤 ${ScheduleWidgetProvider.formatMinutes(depMin)}"
+    }
+
+    private fun parseTimeToMinutes(raw: String): Int? {
+        val cleaned = raw.trim().replace(".", ":")
+        val parts = cleaned.split(":")
+        if (parts.size != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return hour * 60 + minute
+    }
+
+    private fun showDepartureTimeDialog() {
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        val currentMin = ScheduleWidgetProvider.getDepartureMinutes(prefs)
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#F7102442"),
+                bottomColor = Color.parseColor("#FC060A14"),
+                strokeColor = Color.parseColor("#77BAE6FD"),
+                radiusDp = 24f
+            )
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+        }
+
+        box.addView(TextView(this).apply {
+            text = "🧤 Время выхода из дома"
+            setTextColor(Color.parseColor("#7DD3FC"))
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+        })
+
+        box.addView(TextView(this).apply {
+            text = "Выбери быстрый вариант или введи своё время (например 07:35):"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 12f
+            setPadding(0, dp(6), 0, dp(10))
+        })
+
+        val timeInput = EditText(this).apply {
+            hint = "ЧЧ:ММ (например 07:40)"
+            setText(ScheduleWidgetProvider.formatMinutes(currentMin))
+            setTextColor(Color.parseColor("#F0F9FF"))
+            setHintTextColor(Color.parseColor("#64748B"))
+            textSize = 14f
+            background = winterGlassDrawable(
+                topColor = Color.parseColor("#D90B1526"),
+                bottomColor = Color.parseColor("#E6050811"),
+                strokeColor = Color.parseColor("#557DD3FC"),
+                radiusDp = 12f
+            )
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        box.addView(timeInput)
+
+        val presets = listOf("07:20", "07:30", "07:40", "07:50")
+        val presetsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+
+        for ((index, preset) in presets.withIndex()) {
+            val pBtn = Button(this).apply {
+                text = preset
+                setTextColor(Color.parseColor("#E0F2FE"))
+                textSize = 11f
+                background = winterGlassDrawable(
+                    topColor = Color.parseColor("#11243D"),
+                    bottomColor = Color.parseColor("#0A1322"),
+                    strokeColor = Color.parseColor("#557DD3FC"),
+                    radiusDp = 10f
                 )
-            ) todayDow else Calendar.MONDAY
-
-            val lessons = getLessonsForDayOfWeek(displayDow)
-            val summary = if (lessons.isEmpty()) {
-                "Выходной · Выход в $depLabel"
-            } else {
-                lessons.joinToString("\n") { item ->
-                    val hw = prefs.getString("${KEY_HW_PREFIX}${displayDow}_${item.number}", "")
-                        .orEmpty()
-                        .trim()
-                    val hwPart = if (hw.isNotEmpty()) " — ДЗ: $hw" else ""
-                    "${item.number}. ${subjectEmoji(item.subject)}${item.subject} (${item.timeLabel})$hwPart"
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index > 0) marginStart = dp(6)
+                }
+                setOnClickListener {
+                    timeInput.setText(preset)
                 }
             }
+            presetsRow.addView(pBtn)
+        }
+        box.addView(presetsRow)
 
-            val layoutId = context.resources.getIdentifier("widget_schedule", "layout", context.packageName)
-            if (layoutId != 0) {
-                val views = RemoteViews(context.packageName, layoutId)
-                val titleId = context.resources.getIdentifier("widget_title", "id", context.packageName)
-                val bodyId = context.resources.getIdentifier("widget_body", "id", context.packageName)
-                if (titleId != 0) {
-                    views.setTextViewText(titleId, "5В · ${dayShortName(displayDow)} · Выход $depLabel")
+        AlertDialog.Builder(this)
+            .setView(box)
+            .setPositiveButton("Сохранить") { _, _ ->
+                parseTimeToMinutes(timeInput.text.toString())?.let { newMin ->
+                    prefs.edit()
+                        .putInt(ScheduleWidgetProvider.KEY_DEPARTURE_MIN, newMin)
+                        .apply()
+                    updateDepartureButtonLabel()
+                    ScheduleWidgetProvider.refreshAll(this)
+                    Toast.makeText(this, "🧤 Время выхода обновлено", Toast.LENGTH_SHORT).show()
                 }
-                if (bodyId != 0) {
-                    views.setTextViewText(bodyId, summary)
-                }
-                val intent = Intent(context, MainActivity::class.java)
-                val pendingIntent = PendingIntent.getActivity(
-                    context,
-                    0,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
+    }
+
+    private fun winterBackdropDrawable(): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#020617"), Color.parseColor("#0F172A"))
+        )
+    }
+
+    private fun winterGlassDrawable(
+        topColor: Int,
+        bottomColor: Int,
+        strokeColor: Int,
+        radiusDp: Float
+    ): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(topColor, bottomColor)
+        ).apply {
+            cornerRadius = dp(radiusDp.toInt()).toFloat()
+            setStroke(dp(1), strokeColor)
+        }
+    }
+
+    private fun showChecklistDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("🧤 Чек-лист")
+            .setMessage("Здесь будет твой чек-лист.")
+            .setPositiveButton("ОК", null)
+            .show()
+    }
+
+    private fun showAllHomeworkForDayDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("📚 Сводка ДЗ")
+            .setMessage("Здесь будет сводка домашнего задания.")
+            .setPositiveButton("ОК", null)
+            .show()
+    }
+
+    private fun showStreakInfoDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("🔥 Стрик")
+            .setMessage("Здесь будет информация о твоей серии дней.")
+            .setPositiveButton("ОК", null)
+            .show()
+    }
+
+    private fun updateFilterButtonStyle() {
+        val color = if (onlyWithHomework) "#0284C7" else "#11243D"
+        filterHwBtn.background = winterGlassDrawable(
+            topColor = Color.parseColor(color),
+            bottomColor = Color.parseColor(color),
+            strokeColor = Color.parseColor("#557DD3FC"),
+            radiusDp = 14f
+        )
+    }
+
+    private fun renderDayTabs() {
+        dayButtonsContainer.removeAllViews()
+        for (day in daysOrder) {
+            val btn = Button(this).apply {
+                text = ScheduleWidgetProvider.dayShortName(day)
+                setTextColor(if (day == selectedDayOfWeek) Color.WHITE else Color.parseColor("#94A3B8"))
+                textSize = 12f
+                background = winterGlassDrawable(
+                    topColor = if (day == selectedDayOfWeek) Color.parseColor("#0284C7") else Color.parseColor("#0F172A"),
+                    bottomColor = if (day == selectedDayOfWeek) Color.parseColor("#0369A1") else Color.parseColor("#020617"),
+                    strokeColor = Color.parseColor("#334155"),
+                    radiusDp = 12f
                 )
-                views.setOnClickPendingIntent(layoutId, pendingIntent)
-                appWidgetManager.updateAppWidget(appWidgetId, views)
+                setOnClickListener {
+                    selectedDayOfWeek = day
+                    renderDayTabs()
+                    renderLessonsForSelectedDay()
+                }
+            }
+            dayButtonsContainer.addView(btn)
+        }
+    }
+
+    private fun renderLessonsForSelectedDay() {
+        listContainer.removeAllViews()
+        val lessons = ScheduleWidgetProvider.getLessonsForDayOfWeek(selectedDayOfWeek)
+        
+        for (lesson in lessons) {
+            val tv = TextView(this).apply {
+                text = "${lesson.timeLabel} · ${lesson.subject}"
+                setTextColor(Color.WHITE)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            }
+            listContainer.addView(tv)
+        }
+    }
+
+    private fun recordDailyFlame(showToastOnIncrease: Boolean) {
+        val prefs = getSharedPreferences(ScheduleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        val lastDate = prefs.getString("last_flame_date", "")
+        val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(java.util.Date())
+        
+        if (lastDate != todayDate) {
+            val currentStreak = prefs.getInt("flame_streak", 0)
+            prefs.edit()
+                .putString("last_flame_date", todayDate)
+                .putInt("flame_streak", currentStreak + 1)
+                .apply()
+            
+            if (showToastOnIncrease) {
+                Toast.makeText(this, "🔥 Стрик увеличен!", Toast.LENGTH_SHORT).show()
             }
         }
     }
